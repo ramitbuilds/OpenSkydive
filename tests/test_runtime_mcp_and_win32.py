@@ -198,6 +198,10 @@ class TestRuntimeMCPAndWin32(unittest.TestCase):
         exit_code = cli_main(["doctor", "--mock", "--json"])
         self.assertEqual(exit_code, 0)
 
+        # Verify glass app & voice modules import cleanly
+        from openskydive.app_ui import OpenSkydiveGlassApp  # noqa: F401
+        from openskydive.voice import WindowsVoiceRecognizer  # noqa: F401
+
 
 if __name__ == "__main__":
     unittest.main()

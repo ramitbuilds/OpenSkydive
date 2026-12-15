@@ -201,6 +201,17 @@ class DesktopPlatform(ABC):
     @abstractmethod
     def list_overlays(self) -> list[OverlayShape]: ...
 
+    def set_agent_cursor(
+        self,
+        desktop_x: int | None,
+        desktop_y: int | None,
+        *,
+        state: str = "Working",
+        label: str = "",
+    ) -> None:
+        """Render or hide the visual Skydive agent cursor on the overlay."""
+        return None
+
     @abstractmethod
     def ax_snapshot(self, *, app_name: str | None = None) -> dict[str, Any]: ...
 

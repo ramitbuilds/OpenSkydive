@@ -633,9 +633,11 @@ class SkydiveSessionRuntime:
             if isinstance(cmd, MoveCommand) and not cmd.relative:
                 dx, dy = obs.picture_to_desktop(cmd.x, cmd.y)
                 planned["desktop_target"] = [dx, dy]
+                self.platform.set_agent_cursor(dx, dy, state="Dry-Run", label="Move target")
             elif isinstance(cmd, ClickCommand) and cmd.x is not None and cmd.y is not None:
                 dx, dy = obs.picture_to_desktop(cmd.x, cmd.y)
                 planned["desktop_target"] = [dx, dy]
+                self.platform.set_agent_cursor(dx, dy, state="Dry-Run", label="Click target")
             return CommandReceipt(
                 cmd_id=cmd_id,
                 ok=True,
@@ -737,6 +739,7 @@ class SkydiveSessionRuntime:
                         via="host-input",
                         error=f"Mouse move must end within active display ({dx},{dy})",
                     )
+                self.platform.set_agent_cursor(dx, dy, state="Working")
                 self.platform.move_pointer(dx, dy, speed_pts_per_sec=cmd.speed_pts_per_sec)
                 return CommandReceipt(
                     cmd_id=cmd_id,
@@ -749,6 +752,7 @@ class SkydiveSessionRuntime:
             if isinstance(cmd, ClickCommand):
                 if cmd.x is not None and cmd.y is not None:
                     dx, dy = obs.picture_to_desktop(cmd.x, cmd.y)
+                    self.platform.set_agent_cursor(dx, dy, state="Clicking")
                     self.platform.move_pointer(dx, dy)
                 self.platform.click_pointer(cmd.button, count=cmd.count)
                 return CommandReceipt(

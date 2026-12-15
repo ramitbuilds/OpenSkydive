@@ -525,6 +525,7 @@ class Win32OverlayWindow:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._shapes: list[tuple[OverlayShape, DisplayIdentity]] = []
+        self._agent_cursor: tuple[int, int, str, str] | None = None
         self._hwnd: Any = None
         self._thread: threading.Thread | None = None
         self._ready = threading.Event()
@@ -555,6 +556,23 @@ class Win32OverlayWindow:
     def clear(self) -> None:
         with self._lock:
             self._shapes.clear()
+            self._agent_cursor = None
+        if self._hwnd:
+            user32.InvalidateRect(self._hwnd, None, True)
+
+    def set_agent_cursor(
+        self,
+        x: int | None,
+        y: int | None,
+        state: str = "Working",
+        label: str = "",
+    ) -> None:
+        with self._lock:
+            if x is None or y is None:
+                self._agent_cursor = None
+            else:
+                self._agent_cursor = (int(x), int(y), state, label)
+        self._ensure_started()
         if self._hwnd:
             user32.InvalidateRect(self._hwnd, None, True)
 
@@ -635,8 +653,30 @@ class Win32OverlayWindow:
     def _paint_shapes(self, hdc: Any, origin_x: int, origin_y: int) -> None:
         with self._lock:
             snapshot = list(self._shapes)
+            cursor_info = self._agent_cursor
         null_brush = gdi32.GetStockObject(NULL_BRUSH)
         gdi32.SetBkMode(hdc, TRANSPARENT_BK)
+
+        if cursor_info is not None:
+            cx, cy, c_state, c_label = cursor_info
+            px, py = cx - origin_x, cy - origin_y
+            ring_col = _rgb_to_colorref((56, 189, 248))  # Sky cyan
+            ring_pen = gdi32.CreatePen(0, 3, ring_col)
+            old_p = gdi32.SelectObject(hdc, ring_pen)
+            old_b = gdi32.SelectObject(hdc, null_brush)
+            gdi32.Ellipse(hdc, px - 14, py - 14, px + 14, py + 14)
+            # Angled Skydive cursor chevron
+            gdi32.MoveToEx(hdc, px, py, None)
+            gdi32.LineTo(hdc, px + 4, py + 20)
+            gdi32.LineTo(hdc, px + 10, py + 14)
+            gdi32.LineTo(hdc, px + 18, py + 12)
+            gdi32.LineTo(hdc, px, py)
+            gdi32.SelectObject(hdc, old_p)
+            gdi32.SelectObject(hdc, old_b)
+            gdi32.DeleteObject(ring_pen)
+            badge = f"Skydive • {c_state}" + (f": {c_label}" if c_label else "")
+            gdi32.SetTextColor(hdc, ring_col)
+            gdi32.TextOutW(hdc, px + 18, py - 8, badge, len(badge))
 
         for shape, disp in snapshot:
             ox = disp.x - origin_x
@@ -1285,6 +1325,17 @@ class Win32DesktopPlatform(DesktopPlatform):
 
     def list_overlays(self) -> list[OverlayShape]:
         return self._overlay.list_shapes()
+
+    def set_agent_cursor(
+        self,
+        desktop_x: int | None,
+        desktop_y: int | None,
+        *,
+        state: str = "Working",
+        label: str = "",
+    ) -> None:
+        if self._enable_live_overlay:
+            self._overlay.set_agent_cursor(desktop_x, desktop_y, state=state, label=label)
 
     def ax_snapshot(self, *, app_name: str | None = None) -> dict[str, Any]:
         return self._agent_desktop.snapshot(app_name=app_name)

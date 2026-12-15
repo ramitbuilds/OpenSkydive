@@ -90,6 +90,21 @@ def _build_parser() -> argparse.ArgumentParser:
     p_live.add_argument("--auto-confirm", action="store_true")
     p_live.add_argument("--mock", action="store_true")
 
+    # app (floating glass HUD + voice + agent cursor)
+    p_app = sub.add_parser("app", help="Launch the floating glass desktop companion UI.")
+    p_app.add_argument(
+        "--mode",
+        type=str,
+        choices=[m.value for m in ExecutionMode],
+        default=ExecutionMode.DRY_RUN.value,
+        help="Initial execution mode (default: dry-run).",
+    )
+    p_app.add_argument("--provider", type=str, default="demo:scripted")
+    p_app.add_argument("--api-key", type=str, default=None)
+    p_app.add_argument("--max-steps", type=int, default=8)
+    p_app.add_argument("--db", type=str, default="runs/openskydive.sqlite3")
+    p_app.add_argument("--mock", action="store_true")
+
     # overlay-demo
     p_ov = sub.add_parser("overlay-demo", help="Draw a live click-through visual annotation demo.")
     p_ov.add_argument("--duration", type=float, default=2.5, help="Display duration in seconds.")
@@ -354,6 +369,18 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_run(args)
     if args.subcommand == "live":
         return _cmd_live(args)
+    if args.subcommand == "app":
+        from openskydive.app_ui import OpenSkydiveGlassApp
+
+        app = OpenSkydiveGlassApp(
+            provider_spec=args.provider,
+            api_key=args.api_key,
+            initial_mode=ExecutionMode(args.mode),
+            max_steps=args.max_steps,
+            db_path=args.db,
+            use_mock=args.mock,
+        )
+        return app.run()
     if args.subcommand == "overlay-demo":
         return _cmd_overlay_demo(args)
     if args.subcommand == "mcp":
