@@ -372,6 +372,8 @@ class TestOpenSkydiveE2E(unittest.TestCase):
                 "openskydive",
                 "run",
                 "--mock",
+                "--provider",
+                "demo:scripted",
                 "--mode",
                 "guide",
                 "--loop",
@@ -392,7 +394,19 @@ class TestOpenSkydiveE2E(unittest.TestCase):
 
         # 2. live REPL subprocess
         live_proc = subprocess.Popen(
-            [sys.executable, "-m", "openskydive", "live", "--mock", "--mode", "dry-run", "--db", ":memory:"],
+            [
+                sys.executable,
+                "-m",
+                "openskydive",
+                "live",
+                "--mock",
+                "--provider",
+                "demo:scripted",
+                "--mode",
+                "dry-run",
+                "--db",
+                ":memory:",
+            ],
             env=_subproc_env(),
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
