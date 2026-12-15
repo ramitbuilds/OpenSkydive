@@ -377,30 +377,27 @@ def main(argv: list[str] | None = None) -> int:
     if args.subcommand == "live":
         return _cmd_live(args)
     if args.subcommand == "app":
+        from openskydive.app_ui import OpenSkydiveGlassApp
+
+        app_kwargs = {
+            "provider_spec": args.provider,
+            "api_key": args.api_key,
+            "initial_mode": ExecutionMode(args.mode),
+            "max_steps": args.max_steps,
+            "db_path": args.db,
+            "use_mock": args.mock,
+        }
         try:
             import webview  # noqa: F401
             from openskydive.webview_app import OpenSkydiveWebViewApp
 
-            app: Any = OpenSkydiveWebViewApp(
-                provider_spec=args.provider,
-                api_key=args.api_key,
-                initial_mode=ExecutionMode(args.mode),
-                max_steps=args.max_steps,
-                db_path=args.db,
-                use_mock=args.mock,
+            return int(OpenSkydiveWebViewApp(**app_kwargs).run())
+        except Exception as exc:
+            print(
+                f"WebView2 UI unavailable ({exc}); falling back to Tk glass overlay.",
+                file=sys.stderr,
             )
-        except ImportError:
-            from openskydive.app_ui import OpenSkydiveGlassApp
-
-            app = OpenSkydiveGlassApp(
-                provider_spec=args.provider,
-                api_key=args.api_key,
-                initial_mode=ExecutionMode(args.mode),
-                max_steps=args.max_steps,
-                db_path=args.db,
-                use_mock=args.mock,
-            )
-        return int(app.run())
+            return int(OpenSkydiveGlassApp(**app_kwargs).run())
     if args.subcommand == "overlay-demo":
         return _cmd_overlay_demo(args)
     if args.subcommand == "mcp":

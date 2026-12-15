@@ -564,8 +564,28 @@ class OpenSkydiveWebViewApp:
                 if hwnd:
                     _apply_win32_polish(int(hwnd))
 
+        import os
+        import threading
+
+        loaded_event = threading.Event()
+        if self._window is not None:
+            self._window.events.loaded += lambda: loaded_event.set()
+
+        start_kwargs: dict[str, Any] = {}
+        if sys.platform == "win32":
+            storage_dir = os.path.join(
+                os.environ.get("LOCALAPPDATA", os.path.expanduser("~")),
+                "OpenSkydive",
+                "WebView2",
+            )
+            os.makedirs(storage_dir, exist_ok=True)
+            start_kwargs["gui"] = "edgechromium"
+            start_kwargs["storage_path"] = storage_dir
+
         try:
-            webview.start(_on_started)
+            webview.start(_on_started, **start_kwargs)
+            if not loaded_event.is_set():
+                raise RuntimeError("WebView2 window closed before finishing initialization")
             return 0
         finally:
             self._voice.stop()

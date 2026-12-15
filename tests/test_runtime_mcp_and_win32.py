@@ -213,6 +213,41 @@ class TestRuntimeMCPAndWin32(unittest.TestCase):
             self.assertEqual(loaded, [env_f])
             self.assertEqual(os.environ.pop("OPENSKYDIVE_TEST_VAR", None), "hello_env")
 
+    def test_cli_app_falls_back_to_tk_when_webview_fails(self) -> None:
+        import io
+        from unittest import mock
+        from openskydive import cli
+
+        captured: dict[str, object] = {}
+
+        class FakeWebViewApp:
+            def __init__(self, **kwargs: object) -> None:
+                pass
+
+            def run(self) -> int:
+                raise RuntimeError("webview init failed")
+
+        class FakeTkApp:
+            def __init__(self, **kwargs: object) -> None:
+                captured["init"] = kwargs
+
+            def run(self) -> int:
+                captured["ran"] = True
+                return 0
+
+        stderr_buf = io.StringIO()
+        with mock.patch(
+            "openskydive.webview_app.OpenSkydiveWebViewApp",
+            FakeWebViewApp,
+        ), mock.patch("openskydive.app_ui.OpenSkydiveGlassApp", FakeTkApp), mock.patch(
+            "sys.stderr", stderr_buf
+        ):
+            rc = cli.main(["app", "--mock"])
+
+        self.assertEqual(rc, 0)
+        self.assertTrue(captured.get("ran"))
+        self.assertIn("falling back to Tk glass overlay", stderr_buf.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()
