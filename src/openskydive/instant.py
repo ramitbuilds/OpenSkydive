@@ -99,6 +99,8 @@ class InstantCommandCompiler:
             "previous tab": HotkeyCommand(modifiers=("ctrl", "shift"), key="tab"),
             "prev tab": HotkeyCommand(modifiers=("ctrl", "shift"), key="tab"),
             "new tab": HotkeyCommand(modifiers=(pm,), key="t"),
+            "open new tab": HotkeyCommand(modifiers=(pm,), key="t"),
+            "open a new tab": HotkeyCommand(modifiers=(pm,), key="t"),
             "close tab": HotkeyCommand(modifiers=(pm,), key="w"),
             "reopen tab": HotkeyCommand(modifiers=(pm, "shift"), key="t"),
             "focus address bar": HotkeyCommand(modifiers=(pm,), key="l"),

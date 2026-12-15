@@ -65,6 +65,8 @@ class StdioBridge:
         )
         self._busy = False
         self._worker: threading.Thread | None = None
+        self._agent_x: int = 640
+        self._agent_y: int = 360
 
     def emit(self, payload: dict[str, Any]) -> None:
         line = json.dumps(payload, ensure_ascii=False)
@@ -73,6 +75,33 @@ class StdioBridge:
             sys.stdout.flush()
 
     def _on_runtime_event(self, env: Any) -> None:
+        if env.type == "computer.command.results":
+            for r in env.data.get("results") or []:
+                details = r.get("details") or {}
+                dsl = str(details.get("dsl") or "")
+                target = details.get("desktop_target")
+                if isinstance(target, (list, tuple)) and len(target) == 2:
+                    self._agent_x = int(target[0])
+                    self._agent_y = int(target[1])
+                    self.emit(
+                        {
+                            "type": "agent.cursor",
+                            "x": self._agent_x,
+                            "y": self._agent_y,
+                            "click": dsl.startswith("click"),
+                            "visible": True,
+                        }
+                    )
+                elif dsl.startswith("click"):
+                    self.emit(
+                        {
+                            "type": "agent.cursor",
+                            "x": self._agent_x,
+                            "y": self._agent_y,
+                            "click": True,
+                            "visible": True,
+                        }
+                    )
         self.emit({"type": f"runtime.{env.type}", "data": env.data})
 
     def _on_voice_transcript(self, text: str) -> None:

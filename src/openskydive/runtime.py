@@ -340,6 +340,7 @@ class SkydiveSessionRuntime:
         history: list[str] = []
         last_sig: tuple[str, ...] | None = None
         repeat_count = 0
+        sig_counts: dict[tuple[str, ...], int] = {}
 
         for step_idx in range(1, max(1, max_steps) + 1):
             turn = self.execute_prompt(
@@ -397,9 +398,10 @@ class SkydiveSessionRuntime:
                 )
 
             sig = tuple(c.to_dsl() for c in turn.commands)
-            if sig == last_sig:
+            sig_counts[sig] = sig_counts.get(sig, 0) + 1
+            if sig == last_sig or sig_counts[sig] >= 3:
                 repeat_count += 1
-                if repeat_count >= 2:
+                if repeat_count >= 2 or sig_counts[sig] >= 3:
                     return GoalResult(
                         run_id=self.run_id,
                         goal=goal,

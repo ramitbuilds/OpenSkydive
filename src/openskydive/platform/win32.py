@@ -807,6 +807,7 @@ class Win32DesktopPlatform(DesktopPlatform):
         self._frame_seq = 0
         self._display_gen = 1
         self._last_displays: tuple[DisplayIdentity, ...] = ()
+        self._agent_cursor: tuple[int, int] = (0, 0)
         self._held_buttons: set[MouseButton] = set()
         self._held_vks: set[int] = set()
         self._enable_live_overlay = enable_live_overlay
@@ -1156,28 +1157,9 @@ class Win32DesktopPlatform(DesktopPlatform):
         *,
         speed_pts_per_sec: float | None = None,
     ) -> None:
-        if speed_pts_per_sec is None or speed_pts_per_sec >= 8000:
-            self._emit_mouse_move_instant(desktop_x, desktop_y)
-            return
-
-        start_x, start_y = self.get_cursor_position()
-        dist = math.hypot(desktop_x - start_x, desktop_y - start_y)
-        if dist < 2.0:
-            self._emit_mouse_move_instant(desktop_x, desktop_y)
-            return
-
-        duration = min(1.5, dist / max(50.0, speed_pts_per_sec))
-        steps = max(2, min(90, round(duration * 120)))
-        step_dt = duration / steps
-        for step in range(1, steps + 1):
-            t = step / steps
-            # Cubic smoothstep interpolation for fluid human-like drag kinematics
-            ease = t * t * (3.0 - 2.0 * t)
-            ix = round(start_x + (desktop_x - start_x) * ease)
-            iy = round(start_y + (desktop_y - start_y) * ease)
-            self._emit_mouse_move_instant(ix, iy)
-            if step < steps and step_dt > 0:
-                time.sleep(step_dt)
+        # Move ONLY the agent's independent cursor without hijacking the user's real cursor.
+        self._agent_cursor = (int(desktop_x), int(desktop_y))
+        self.set_agent_cursor(int(desktop_x), int(desktop_y), visible=True)
 
     def mouse_button(self, button: MouseButton, *, down: bool) -> None:
         flag_map = {
@@ -1204,10 +1186,21 @@ class Win32DesktopPlatform(DesktopPlatform):
             self._held_buttons.discard(button)
 
     def click_pointer(self, button: MouseButton = MouseButton.LEFT, *, count: int = 1) -> None:
-        for i in range(count):
-            self.mouse_button(button, down=True)
-            time.sleep(0.008)
-            self.mouse_button(button, down=False)
+        # Preserve the user's real OS cursor position while clicking at the agent's cursor target.
+        orig_x, orig_y = self.get_cursor_position()
+        tx, ty = self._agent_cursor
+        moved = (tx, ty) != (0, 0) and (tx, ty) != (orig_x, orig_y)
+        try:
+            if moved:
+                self._emit_mouse_move_instant(tx, ty)
+                time.sleep(0.004)
+            for _ in range(count):
+                self.mouse_button(button, down=True)
+                time.sleep(0.008)
+                self.mouse_button(button, down=False)
+        finally:
+            if moved:
+                self._emit_mouse_move_instant(orig_x, orig_y)
             if i + 1 < count:
                 time.sleep(0.035)
 

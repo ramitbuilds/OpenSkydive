@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; style-src 'self' 'unsafe-inline';"
+    />
+    <title>OpenSkydive Agent Cursor</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100vw;
+        height: 100vh;
+        overflow: hidden;
+        background: transparent !important;
+        pointer-events: none;
+        user-select: none;
+      }
+
+      #agent-cursor {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 32px;
+        height: 32px;
+        pointer-events: none;
+        opacity: 0;
+        transform: translate3d(-100px, -100px, 0);
+        transition:
+          transform 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+          opacity 0.2s ease;
+        filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.38));
+        z-index: 9999;
+      }
+
+      #agent-cursor.visible {
+        opacity: 1;
+      }
+
+      #agent-cursor svg {
+        display: block;
+        width: 28px;
+        height: 28px;
+        transform: translate(-3px, -2px);
+      }
+
+      #cursor-badge {
+        position: fixed;
+        top: 0;
+        left: 0;
+        padding: 2px 7px;
+        border-radius: 999px;
+        background: rgba(22, 35, 57, 0.86);
+        color: #ffffff;
+        font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+        font-size: 10.5px;
+        font-weight: 600;
+        letter-spacing: 0.01em;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.24);
+        opacity: 0;
+        transform: translate3d(-100px, -100px, 0);
+        transition:
+          transform 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+          opacity 0.2s ease;
+        pointer-events: none;
+        z-index: 9998;
+      }
+
+      #cursor-badge.visible {
+        opacity: 1;
+      }
+
+      .click-ripple {
+        position: fixed;
+        width: 34px;
+        height: 34px;
+        margin-left: -17px;
+        margin-top: -17px;
+        border-radius: 50%;
+        border: 2.5px solid #2563eb;
+        background: rgba(59, 130, 246, 0.18);
+        pointer-events: none;
+        animation: rippleOut 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        z-index: 9997;
+      }
+
+      @keyframes rippleOut {
+        0% {
+          transform: scale(0.35);
+          opacity: 0.95;
+        }
+        100% {
+          transform: scale(1.65);
+          opacity: 0;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Premium macOS-style black-and-white vector cursor -->
+    <div id="agent-cursor">
+      <svg viewBox="0 0 28 28" xmlns="http://www.w3.org/2000/svg">
+        <path
+          d="M5.5 3.2L5.5 22.8L10.3 18.0L13.7 25.0L16.8 23.5L13.4 16.5L19.8 16.5Z"
+          fill="#0b0f19"
+          stroke="#ffffff"
+          stroke-width="1.8"
+          stroke-linejoin="round"
+        />
+      </svg>
+    </div>
+    <div id="cursor-badge">OpenSkydive</div>
+    <script src="overlay.js"></script>
+  </body>
+</html>

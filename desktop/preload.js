@@ -15,4 +15,9 @@ contextBridge.exposeInMainWorld("openskydive", {
     ipcRenderer.on("ui:action", listener);
     return () => ipcRenderer.removeListener("ui:action", listener);
   },
+  onOverlay: (handler) => {
+    const listener = (_event, payload) => handler(payload);
+    ipcRenderer.on("overlay:event", listener);
+    return () => ipcRenderer.removeListener("overlay:event", listener);
+  },
 });

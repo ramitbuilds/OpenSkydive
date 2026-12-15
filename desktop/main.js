@@ -19,6 +19,7 @@ const ICON_PATH = path.join(__dirname, "assets", "icon.png");
 const SMOKE_MODE = process.argv.includes("--smoke");
 
 let mainWindow = null;
+let overlayWindow = null;
 let tray = null;
 let pyProc = null;
 let quitting = false;
@@ -86,6 +87,18 @@ function startPythonBridge() {
       if (SMOKE_MODE && msg.type === "state") {
         console.log("ELECTRON_BRIDGE_STATE_OK", msg.provider, msg.mode);
         setTimeout(() => app.quit(), 400);
+      }
+      if (msg.type === "agent.cursor") {
+        if (overlayWindow && !overlayWindow.isDestroyed()) {
+          overlayWindow.webContents.send("overlay:event", {
+            type: "cursor",
+            x: msg.x,
+            y: msg.y,
+            click: Boolean(msg.click),
+            visible: msg.visible !== false,
+          });
+        }
+        return;
       }
       sendToRenderer("bridge:event", msg);
     } catch {
@@ -157,6 +170,40 @@ function createWindow() {
 
   mainWindow.on("closed", () => {
     mainWindow = null;
+  });
+}
+
+function createOverlayWindow() {
+  const primary = screen.getPrimaryDisplay();
+  const b = primary.bounds;
+  overlayWindow = new BrowserWindow({
+    x: b.x,
+    y: b.y,
+    width: b.width,
+    height: b.height,
+    frame: false,
+    thickFrame: false,
+    transparent: true,
+    backgroundColor: "#00000000",
+    hasShadow: false,
+    resizable: false,
+    focusable: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      backgroundThrottling: false,
+    },
+  });
+  overlayWindow.setIgnoreMouseEvents(true, { forward: true });
+  overlayWindow.setAlwaysOnTop(true, "screen-saver");
+  overlayWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  overlayWindow.loadFile(path.join(__dirname, "overlay.html"));
+  overlayWindow.on("closed", () => {
+    overlayWindow = null;
   });
 }
 
@@ -233,6 +280,7 @@ ipcMain.on("app:quit", () => {
 
 app.whenReady().then(() => {
   startPythonBridge();
+  createOverlayWindow();
   createWindow();
   createTray();
 
