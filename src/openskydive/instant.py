@@ -127,10 +127,7 @@ class InstantCommandCompiler:
         if norm in shortcut_table:
             return [shortcut_table[norm]]
 
-        # Explicit app / browser / folder launch commands (Tier-0)
-        if norm in ("open chrome new tab", "open a new tab in chrome", "new chrome tab"):
-            return [OpenCommand(target="chrome"), WaitCommand(seconds=0.45), HotkeyCommand(modifiers=(pm,), key="t")]
-
+        # Single-step app / folder / URL launch commands (Tier-0)
         known_open_targets = {
             "chrome", "google chrome", "edge", "microsoft edge", "calculator", "calc",
             "notepad", "settings", "explorer", "files", "terminal", "cmd",

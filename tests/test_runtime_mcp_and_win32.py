@@ -326,11 +326,10 @@ class TestRuntimeMCPAndWin32(unittest.TestCase):
         self.assertEqual(parse_dsl_line("open chrome"), OpenCommand(target="chrome"))
 
         comp = InstantCommandCompiler(is_macos=False)
-        cmds = comp.compile("open chrome new tab")
+        cmds = comp.compile("open chrome")
         self.assertIsNotNone(cmds)
         assert cmds is not None
-        self.assertEqual(cmds[0], OpenCommand(target="chrome"))
-        self.assertEqual(cmds[-1].to_dsl(), "hotkey ctrl+t")
+        self.assertEqual(cmds, [OpenCommand(target="chrome")])
 
 
 if __name__ == "__main__":

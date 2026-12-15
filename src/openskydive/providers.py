@@ -74,9 +74,9 @@ def build_skydive_system_prompt(
     lines = [
         "You are OpenSkydive, a real-time computer-use execution engine.",
         "Respond ONLY with valid OpenSkydive DSL commands, ONE command per line. No prose, no markdown code fences.",
+        "Use the latest screenshot and active window context. Ignore your own floating pill UI.",
         f"Active picture: {obs.picture_width}x{obs.picture_height} px (display {obs.active_display.display_id}), cursor at ({obs.cursor_x},{obs.cursor_y}). All X,Y coordinates MUST satisfy 0 <= X < {obs.picture_width} and 0 <= Y < {obs.picture_height}.",
-        "Batch predictable steps together (1-6 lines), then inspect the updated screen on the next turn. Emit `done SUMMARY` only after verifying completion in the screenshot.",
-        "For browser navigation/search: if Chrome is not open, emit `open chrome`, `wait 1.0`, `hotkey ctrl+l`, `text QUERY`, `hotkey enter`. If Chrome/Edge is already visible, emit `hotkey ctrl+l`, `text QUERY`, `hotkey enter`.",
+        "Batch 1-6 predictable steps, then inspect the updated screen on the next turn. Only emit `done SUMMARY` after verifying completion in the screenshot.",
         fg_note,
         mode_rule,
         pip_note,

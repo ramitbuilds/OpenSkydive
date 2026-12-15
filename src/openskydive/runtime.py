@@ -773,8 +773,10 @@ class SkydiveSessionRuntime:
                 )
 
             if isinstance(cmd, ClickCommand):
+                details: dict = {"dsl": cmd.to_dsl()}
                 if cmd.x is not None and cmd.y is not None:
                     dx, dy = obs.picture_to_desktop(cmd.x, cmd.y)
+                    details["desktop_target"] = [dx, dy]
                     self.platform.set_agent_cursor(dx, dy, state="Clicking")
                     self.platform.move_pointer(dx, dy)
                 self.platform.click_pointer(cmd.button, count=cmd.count)
@@ -783,6 +785,7 @@ class SkydiveSessionRuntime:
                     ok=True,
                     executed_at_sec=time.monotonic(),
                     via=f"{self.platform.platform_name}-input",
+                    details=details,
                 )
 
             if isinstance(cmd, MouseHoldCommand):
