@@ -295,6 +295,24 @@ class ReleaseCommand:
 
 
 @dataclass(frozen=True, slots=True)
+class OpenCommand:
+    """`open APP_OR_URL` — launch an application, folder, or http/https URL directly."""
+
+    target: str
+
+    @property
+    def is_mutating(self) -> bool:
+        return True
+
+    @property
+    def is_overlay_only(self) -> bool:
+        return False
+
+    def to_dsl(self) -> str:
+        return f"open {self.target}"
+
+
+@dataclass(frozen=True, slots=True)
 class WaitCommand:
     """`wait SECONDS` (duration) or `wait @TIMESTAMP` (monotonic reference clock)."""
 
@@ -657,6 +675,7 @@ DSLCommand: TypeAlias = (
     | TextCommand
     | HotkeyCommand
     | ReleaseCommand
+    | OpenCommand
     | WaitCommand
     | ConfirmCommand
     | PeekDisplayCommand
@@ -963,13 +982,27 @@ def _dispatch_parse(raw_line: str, stripped: str) -> DSLCommand:
         key = CANONICAL_MODIFIERS.get(parts[-1], parts[-1])
         return HotkeyCommand(modifiers=tuple(mods), key=key)
 
+    if verb == "open":
+        target = " ".join(tokens).strip()
+        if not target:
+            raise DSLParseError("Use open APP_OR_URL")
+        if any(ch in target for ch in ("|", "&", ";", "$", "`", "\n", "\r")):
+            raise DSLParseError("Unsafe characters in open target")
+        return OpenCommand(target=target)
+
     if verb == "wait":
+        if not tokens:
+            return WaitCommand(seconds=0.5, is_absolute_monotonic=False)
         if len(tokens) != 1:
             raise DSLParseError("Use wait SECONDS or wait @TIMESTAMP")
         arg = tokens[0]
         is_abs = arg.startswith("@")
         num_str = arg[1:] if is_abs else arg
-        sec = _parse_nonneg_float(num_str, "wait timestamp")
+        if not is_abs and num_str.lower().endswith("ms"):
+            ms_val = _parse_nonneg_float(num_str[:-2], "wait duration ms")
+            sec = ms_val / 1000.0
+        else:
+            sec = _parse_nonneg_float(num_str, "wait timestamp")
         if not is_abs and sec > 60.0:
             raise DSLParseError("The wait duration is too large (max 60s)")
         return WaitCommand(seconds=sec, is_absolute_monotonic=is_abs)

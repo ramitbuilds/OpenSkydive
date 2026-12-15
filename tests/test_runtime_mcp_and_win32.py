@@ -305,6 +305,21 @@ class TestRuntimeMCPAndWin32(unittest.TestCase):
         finally:
             plat.close()
 
+    def test_open_command_and_bare_wait_dsl(self) -> None:
+        from openskydive.dsl import OpenCommand, WaitCommand, parse_dsl_line
+        from openskydive.instant import InstantCommandCompiler
+
+        self.assertEqual(parse_dsl_line("wait"), WaitCommand(seconds=0.5))
+        self.assertEqual(parse_dsl_line("wait 500ms"), WaitCommand(seconds=0.5))
+        self.assertEqual(parse_dsl_line("open chrome"), OpenCommand(target="chrome"))
+
+        comp = InstantCommandCompiler(is_macos=False)
+        cmds = comp.compile("open chrome new tab")
+        self.assertIsNotNone(cmds)
+        assert cmds is not None
+        self.assertEqual(cmds[0], OpenCommand(target="chrome"))
+        self.assertEqual(cmds[-1].to_dsl(), "hotkey ctrl+t")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -86,6 +86,7 @@ def build_skydive_system_prompt(
         "  scroll DY[,DX]",
         "  text LITERAL_UTF8_TEXT",
         "  hotkey MOD+KEY",
+        "  open APP_OR_URL  (prefer open + hotkey over clicking Start Menu/taskbar icons)",
         "  release",
         "  wait SECONDS",
         "  peek DISPLAY_ID",

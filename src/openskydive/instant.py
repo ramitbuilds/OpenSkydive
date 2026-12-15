@@ -16,9 +16,11 @@ from openskydive.dsl import (
     DSLCommand,
     DSLParseError,
     HotkeyCommand,
+    OpenCommand,
     ReleaseCommand,
     ScrollCommand,
     TextCommand,
+    WaitCommand,
     parse_dsl_line,
 )
 from openskydive.types import MouseButton
@@ -124,6 +126,22 @@ class InstantCommandCompiler:
         }
         if norm in shortcut_table:
             return [shortcut_table[norm]]
+
+        # Explicit app / browser / folder launch commands (Tier-0)
+        if norm in ("open chrome new tab", "open a new tab in chrome", "new chrome tab"):
+            return [OpenCommand(target="chrome"), WaitCommand(seconds=0.45), HotkeyCommand(modifiers=(pm,), key="t")]
+
+        known_open_targets = {
+            "chrome", "google chrome", "edge", "microsoft edge", "calculator", "calc",
+            "notepad", "settings", "explorer", "files", "terminal", "cmd",
+            "vscode", "vs code", "code", "spotify",
+            "downloads", "desktop", "documents", "pictures", "videos",
+        }
+        m_open = re.match(r"^(?:open|launch|start)\s+(?:the\s+|my\s+)?(.+)$", norm)
+        if m_open:
+            raw_target = m_open.group(1).strip()
+            if raw_target in known_open_targets or re.match(r"^https?://\S+$", raw_target):
+                return [OpenCommand(target=raw_target)]
 
         # Explicit "press ctrl+shift+p"
         m_press = re.match(r"^(?:press|hotkey)\s+([a-z0-9_+=-]+)$", norm)

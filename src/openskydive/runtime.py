@@ -29,6 +29,7 @@ from openskydive.dsl import (
     MouseHoldCommand,
     MouseReleaseCommand,
     MoveCommand,
+    OpenCommand,
     PeekDisplayCommand,
     ReleaseCommand,
     ScrollCommand,
@@ -673,6 +674,16 @@ class SkydiveSessionRuntime:
                     details={"dsl": cmd.to_dsl()},
                 )
 
+            if isinstance(cmd, OpenCommand):
+                opened_via = self._execute_open_target(cmd.target)
+                return CommandReceipt(
+                    cmd_id=cmd_id,
+                    ok=True,
+                    executed_at_sec=time.monotonic(),
+                    via="open",
+                    details={"dsl": cmd.to_dsl(), "launched": opened_via},
+                )
+
             if isinstance(cmd, PeekDisplayCommand):
                 known_ids = {d.display_id for d in self.platform.list_displays()}
                 if cmd.display_id not in known_ids:
@@ -875,3 +886,69 @@ class SkydiveSessionRuntime:
             via="unsupported",
             error=f"Unhandled command type: {type(cmd).__name__}",
         )
+
+    def _execute_open_target(self, target: str) -> str:
+        """Launch an application, known user folder, or http/https URL without cursor hijacking."""
+        import os
+        import subprocess
+        import sys
+        from pathlib import Path
+
+        cleaned = target.strip()
+        if getattr(self.platform, "platform_name", "") == "mock":
+            return f"mock:{cleaned}"
+
+        lower = cleaned.lower()
+        win_apps: dict[str, str] = {
+            "chrome": "chrome",
+            "google chrome": "chrome",
+            "edge": "msedge",
+            "microsoft edge": "msedge",
+            "calculator": "calc.exe",
+            "calc": "calc.exe",
+            "notepad": "notepad.exe",
+            "settings": "ms-settings:",
+            "explorer": "explorer.exe",
+            "files": "explorer.exe",
+            "terminal": "wt.exe",
+            "cmd": "cmd.exe",
+            "vscode": "code",
+            "vs code": "code",
+            "code": "code",
+            "spotify": "spotify:",
+        }
+        folder_names = {"downloads", "desktop", "documents", "pictures", "videos"}
+
+        if lower in folder_names:
+            folder = str(Path.home() / lower.capitalize())
+            if sys.platform == "win32":
+                os.startfile(folder)  # type: ignore[attr-defined]
+            elif sys.platform == "darwin":
+                subprocess.Popen(["open", folder])
+            else:
+                subprocess.Popen(["xdg-open", folder])
+            return folder
+
+        if lower.startswith(("http://", "https://")):
+            if sys.platform == "win32":
+                os.startfile(cleaned)  # type: ignore[attr-defined]
+            elif sys.platform == "darwin":
+                subprocess.Popen(["open", cleaned])
+            else:
+                subprocess.Popen(["xdg-open", cleaned])
+            return cleaned
+
+        if sys.platform == "win32":
+            launch = win_apps.get(lower, cleaned)
+            try:
+                os.startfile(launch)  # type: ignore[attr-defined]
+            except OSError:
+                subprocess.Popen([launch], shell=False)
+            return launch
+
+        if sys.platform == "darwin":
+            subprocess.Popen(["open", "-a", cleaned])
+            return cleaned
+
+        subprocess.Popen([cleaned])
+        return cleaned
