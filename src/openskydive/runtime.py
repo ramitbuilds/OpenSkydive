@@ -378,7 +378,16 @@ class SkydiveSessionRuntime:
                 )
 
             if not turn.commands or any(not r.ok for r in turn.receipts):
-                err = next((r.error for r in turn.receipts if not r.ok and r.error), "No commands emitted")
+                failed_receipt = next((r for r in turn.receipts if not r.ok), None)
+                err = (failed_receipt.error if failed_receipt and failed_receipt.error else "No commands emitted")
+                if (
+                    failed_receipt is not None
+                    and failed_receipt.via == "fence-blocked"
+                    and "within the picture" in err
+                    and step_idx < max_steps
+                ):
+                    history.append(f"step {step_idx} error: {err} Retry using coordinates inside the image bounds.")
+                    continue
                 return GoalResult(
                     run_id=self.run_id,
                     goal=goal,

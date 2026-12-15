@@ -111,10 +111,11 @@ function startPythonBridge() {
 }
 
 function createWindow() {
+  Menu.setApplicationMenu(null);
   const primary = screen.getPrimaryDisplay();
   const workArea = primary.workArea;
-  const initWidth = 656;
-  const initHeight = 92;
+  const initWidth = 604;
+  const initHeight = 114;
   const x = Math.round(workArea.x + (workArea.width - initWidth) / 2);
   const y = Math.round(workArea.y + 24);
 
@@ -124,7 +125,6 @@ function createWindow() {
     x,
     y,
     frame: false,
-    titleBarStyle: "hidden",
     thickFrame: false,
     autoHideMenuBar: true,
     transparent: true,
@@ -143,6 +143,7 @@ function createWindow() {
     },
   });
 
+  mainWindow.setMenuBarVisibility(false);
   mainWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   mainWindow.loadFile(path.join(__dirname, "bar.html"));
 
@@ -212,8 +213,8 @@ ipcMain.on("bridge:send", (_event, payload) => {
 
 ipcMain.on("window:resize", (_event, { width, height }) => {
   if (!mainWindow || mainWindow.isDestroyed()) return;
-  const w = Math.max(480, Math.min(820, Math.round(Number(width) || 656)));
-  const h = Math.max(82, Math.min(640, Math.round(Number(height) || 92)));
+  const w = Math.max(480, Math.min(820, Math.round(Number(width) || 604)));
+  const h = Math.max(88, Math.min(640, Math.round(Number(height) || 114)));
   const [curW, curH] = mainWindow.getSize();
   if (curW !== w || curH !== h) {
     mainWindow.setSize(w, h, false);

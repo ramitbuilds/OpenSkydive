@@ -4,16 +4,16 @@
 
 :root {
   color-scheme: light dark;
-  --ink: light-dark(#111827, #f1f5ff);
-  --muted: light-dark(#64748b, #9aa8c2);
-  --line: light-dark(rgba(17, 24, 39, 0.08), rgba(255, 255, 255, 0.11));
-  --surface: light-dark(rgba(250, 252, 255, 0.96), rgba(22, 27, 38, 0.96));
-  --surface-solid: light-dark(#ffffff, #1a2130);
-  --pill-border: light-dark(rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.14));
-  --pill-outline: light-dark(rgba(15, 23, 42, 0.1), rgba(0, 0, 0, 0.4));
-  --blue: light-dark(#1d63ed, #6ea8ff);
+  --ink: light-dark(#162339, #f1f5ff);
+  --muted: light-dark(#6b788e, #9aa8c2);
+  --line: light-dark(rgba(22, 35, 57, 0.08), rgba(255, 255, 255, 0.1));
+  --surface: light-dark(rgba(250, 252, 255, 0.97), rgba(22, 27, 38, 0.97));
+  --surface-solid: light-dark(#fafcff, #161b26);
+  --pill-border: light-dark(rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.14));
+  --pill-outline: light-dark(rgba(16, 32, 58, 0.09), rgba(0, 0, 0, 0.42));
+  --blue: light-dark(#2463eb, #6ea8ff);
   --btn-bg: light-dark(rgba(15, 23, 42, 0.06), rgba(255, 255, 255, 0.09));
-  --btn-hover: light-dark(rgba(15, 23, 42, 0.1), rgba(255, 255, 255, 0.15));
+  --btn-hover: light-dark(rgba(22, 35, 57, 0.08), rgba(255, 255, 255, 0.13));
 }
 
 html,
@@ -30,7 +30,7 @@ body {
     system-ui,
     sans-serif;
   font-size: 13.5px;
-  line-height: 1.45;
+  line-height: 1.4;
   color: var(--ink);
   user-select: none;
   -webkit-font-smoothing: antialiased;
@@ -41,30 +41,28 @@ body {
 }
 
 main#shell {
-  margin: 12px 16px 20px;
+  margin: 10px 14px 18px;
   background: var(--surface);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border-radius: 26px;
+  border-radius: 28px;
   border: 1px solid var(--pill-border);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
     0 0 0 1px var(--pill-outline),
-    0 12px 28px rgba(15, 23, 42, 0.18),
-    0 2px 6px rgba(15, 23, 42, 0.08);
+    0 10px 26px rgba(14, 25, 48, 0.18),
+    0 2px 6px rgba(14, 25, 48, 0.08);
   overflow: hidden;
 }
 
 #command {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 9px 10px 9px 13px;
+  gap: 10px;
+  padding: 10px 11px 4px 14px;
   -webkit-app-region: drag;
 }
 
 .brand {
-  border-radius: 9px;
+  border-radius: 10px;
   flex-shrink: 0;
   -webkit-user-drag: none;
 }
@@ -83,9 +81,9 @@ select {
   border: none;
   background: transparent;
   outline: none;
-  font-size: 14.5px;
-  font-weight: 500;
-  letter-spacing: -0.012em;
+  font-size: 15.5px;
+  font-weight: 450;
+  letter-spacing: -0.015em;
   padding: 4px 2px;
 }
 
@@ -101,7 +99,7 @@ button {
   border-radius: 10px;
   padding: 7px 12px;
   color: var(--muted);
-  font-weight: 550;
+  font-weight: 500;
   transition: background 0.14s ease, color 0.14s ease, transform 0.1s ease, filter 0.14s ease;
 }
 
@@ -130,27 +128,27 @@ button:active {
 }
 
 #command svg {
-  width: 17px;
-  height: 17px;
+  width: 18px;
+  height: 18px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.9;
+  stroke-width: 1.85;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
 #goBtn {
-  width: 38px !important;
-  height: 38px !important;
-  background: linear-gradient(145deg, #3490ff, #1d54e8);
+  width: 40px !important;
+  height: 40px !important;
+  background: linear-gradient(145deg, #358eff, #1e54eb);
   color: #ffffff !important;
   box-shadow:
-    inset 0 1px 1.5px rgba(255, 255, 255, 0.42),
-    0 3px 10px rgba(29, 84, 232, 0.32);
+    inset 0 1px 1.5px rgba(255, 255, 255, 0.4),
+    0 3px 10px rgba(30, 84, 235, 0.28);
 }
 
 #goBtn:hover {
-  filter: brightness(1.08);
+  filter: brightness(1.07);
 }
 
 #goBtn .arrow {
@@ -179,7 +177,6 @@ button:active {
   height: 8px;
   background: #ffffff;
   border-radius: 99px;
-  transition: height 0.2s ease;
 }
 
 .waves i:nth-child(2) {
@@ -224,22 +221,18 @@ button:active {
   }
 }
 
-#drawer {
-  border-top: 1px solid var(--line);
-  padding: 9px 14px 10px 16px;
-}
-
 #responseRow {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
+  padding: 6px 16px 2px 18px;
 }
 
 #statusText {
   font-size: 13px;
   color: var(--ink);
-  max-height: 110px;
+  max-height: 100px;
   overflow-y: auto;
   white-space: pre-wrap;
   word-break: break-word;
@@ -247,8 +240,8 @@ button:active {
 }
 
 #clearBtn {
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   padding: 0;
   border-radius: 50%;
   display: grid;
@@ -265,41 +258,39 @@ button:active {
   stroke-linecap: round;
 }
 
-footer {
+footer#modelBar {
   display: flex;
   align-items: center;
-  justify-content: flex-start;
-  margin-top: 6px;
+  padding: 2px 14px 10px 14px;
 }
 
 .model-chip {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 3px 9px 3px 7px;
+  padding: 2px 8px 2px 5px;
   border-radius: 999px;
-  font-size: 12px;
-  font-weight: 500;
+  font-size: 12.5px;
+  font-weight: 450;
   color: var(--muted);
-  background: var(--btn-bg);
+  background: transparent;
 }
 
-.model-chip .chevron {
-  width: 13px;
-  height: 13px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+.model-chip:hover {
+  background: var(--btn-hover);
+  color: var(--ink);
 }
 
 .dot {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
-  background: #10b981;
+  background: #6b788e;
   flex-shrink: 0;
+}
+
+.dot.ready {
+  background: #10b981;
 }
 
 .dot.busy {
@@ -314,7 +305,7 @@ footer {
 #settingsPanel {
   border-top: 1px solid var(--line);
   padding: 12px 16px 14px;
-  background: light-dark(rgba(244, 247, 252, 0.85), rgba(16, 21, 32, 0.85));
+  background: light-dark(rgba(243, 246, 252, 0.92), rgba(16, 21, 32, 0.92));
 }
 
 .settings-grid {
@@ -362,6 +353,6 @@ footer {
 }
 
 button.primary {
-  background: linear-gradient(145deg, #3490ff, #1d54e8);
+  background: linear-gradient(145deg, #358eff, #1e54eb);
   color: #ffffff;
 }

@@ -5,7 +5,7 @@ const goBtn = document.getElementById("goBtn");
 const stopBtn = document.getElementById("stopBtn");
 const settingsBtn = document.getElementById("settingsBtn");
 const clearBtn = document.getElementById("clearBtn");
-const drawer = document.getElementById("drawer");
+const responseRow = document.getElementById("responseRow");
 const statusText = document.getElementById("statusText");
 const statusDot = document.getElementById("statusDot");
 const providerLabel = document.getElementById("providerLabel");
@@ -28,8 +28,8 @@ let currentState = {
 
 function syncWindowSize() {
   const rect = shell.getBoundingClientRect();
-  const width = 656;
-  const height = Math.ceil(rect.height) + 32;
+  const width = 604;
+  const height = Math.ceil(rect.height) + 28;
   window.openskydive.resize(width, height);
 }
 
@@ -51,14 +51,13 @@ function updateGoButton() {
   const hasText = promptInput.value.trim().length > 0;
   goBtn.classList.toggle("has-text", hasText);
   goBtn.classList.toggle("listening", Boolean(currentState.listening) && !hasText);
+  stopBtn.hidden = !currentState.busy;
 }
 
-function showDrawer(text, isError = false) {
-  drawer.hidden = false;
+function showResponse(text, isError = false) {
+  responseRow.hidden = false;
   statusDot.classList.toggle("error", isError);
-  if (text !== undefined) {
-    statusText.textContent = text;
-  }
+  statusText.textContent = text;
   syncWindowSize();
 }
 
@@ -71,6 +70,7 @@ function applyState(state) {
   currentState = { ...currentState, ...state };
   if (currentState.provider) {
     providerLabel.textContent = formatProvider(currentState.provider);
+    statusDot.classList.add("ready");
   }
   statusDot.classList.toggle("busy", Boolean(currentState.busy || currentState.listening));
   if (!cfgProvider.matches(":focus") && currentState.provider) {
@@ -100,7 +100,7 @@ form.addEventListener("submit", (e) => {
     window.openskydive.send({ type: "voice.toggle" });
     return;
   }
-  showDrawer(`Running: ${text}`, false);
+  showResponse(`Running: ${text}`, false);
   window.openskydive.send({ type: "run", text });
   promptInput.value = "";
   updateGoButton();
@@ -108,11 +108,11 @@ form.addEventListener("submit", (e) => {
 
 stopBtn.addEventListener("click", () => {
   window.openskydive.send({ type: "stop" });
-  showDrawer("Stopped.", false);
+  showResponse("Stopped.", false);
 });
 
 clearBtn.addEventListener("click", () => {
-  drawer.hidden = true;
+  responseRow.hidden = true;
   statusDot.classList.remove("error");
   statusText.textContent = "";
   syncWindowSize();
@@ -143,7 +143,7 @@ saveSettingsBtn.addEventListener("click", () => {
   });
   cfgKey.value = "";
   settingsPanel.hidden = true;
-  showDrawer(`Switched to ${formatProvider(provider)}`, false);
+  showResponse(`Switched to ${formatProvider(provider)}`, false);
 });
 
 window.addEventListener("keydown", (e) => {
@@ -153,8 +153,8 @@ window.addEventListener("keydown", (e) => {
       syncWindowSize();
     } else if (currentState.busy) {
       window.openskydive.send({ type: "stop" });
-    } else if (!drawer.hidden) {
-      drawer.hidden = true;
+    } else if (!responseRow.hidden) {
+      responseRow.hidden = true;
       syncWindowSize();
     } else {
       window.openskydive.hide();
@@ -168,26 +168,26 @@ window.openskydive.onEvent((msg) => {
     applyState(msg);
   } else if (msg.type === "run.started") {
     applyState({ busy: true });
-    showDrawer(`Thinking: ${msg.text || ""}`, false);
+    showResponse(`Thinking: ${msg.text || ""}`, false);
   } else if (msg.type === "runtime.computer.commands") {
     const cmds = (msg.data && msg.data.cmds) || [];
     const line = cmds.length > 0 && cmds[0].line ? cmds[0].line : "";
     if (line) {
-      showDrawer(`Step: ${line}`, false);
+      showResponse(`Step: ${line}`, false);
     }
   } else if (msg.type === "run.finished") {
     applyState({ busy: false });
-    showDrawer(msg.message || "Completed.", false);
+    showResponse(msg.message || "Completed.", false);
   } else if (msg.type === "run.stopped") {
     applyState({ busy: false });
-    showDrawer("Stopped.", false);
+    showResponse("Stopped.", false);
   } else if (msg.type === "run.error" || msg.type === "error") {
     applyState({ busy: false });
-    showDrawer(`Error: ${msg.message || "Unknown error"}`, true);
+    showResponse(`Error: ${msg.message || "Unknown error"}`, true);
   } else if (msg.type === "voice.state") {
     applyState({ listening: Boolean(msg.listening) });
     if (msg.listening) {
-      showDrawer("Listening...", false);
+      showResponse("Listening...", false);
     }
   } else if (msg.type === "voice.transcript") {
     promptInput.value = msg.text || "";

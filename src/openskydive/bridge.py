@@ -235,5 +235,11 @@ class StdioBridge:
             return 0
         finally:
             self._voice.stop()
+            if self._worker is not None and self._worker.is_alive():
+                try:
+                    self._runtime.emergency_stop(InterruptionScope.LAUNCHER_STEERING)
+                except Exception:
+                    pass
+                self._worker.join(timeout=3.0)
             self._store.close()
             self._platform.close()
