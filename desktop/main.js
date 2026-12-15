@@ -128,7 +128,7 @@ function createWindow() {
   const primary = screen.getPrimaryDisplay();
   const workArea = primary.workArea;
   const initWidth = 604;
-  const initHeight = 114;
+  const initHeight = 460;
   const x = Math.round(workArea.x + (workArea.width - initWidth) / 2);
   const y = Math.round(workArea.y + 24);
 
@@ -264,13 +264,16 @@ ipcMain.on("bridge:send", (_event, payload) => {
   sendToBridge(payload);
 });
 
-ipcMain.on("window:resize", (_event, { width, height }) => {
+ipcMain.on("window:resize", () => {
+  // Fixed transparent canvas avoids Windows 11 DWM non-client frame artifacts on setSize().
+});
+
+ipcMain.on("window:click-through", (_event, ignore) => {
   if (!mainWindow || mainWindow.isDestroyed()) return;
-  const w = Math.max(480, Math.min(820, Math.round(Number(width) || 604)));
-  const h = Math.max(88, Math.min(640, Math.round(Number(height) || 114)));
-  const [curW, curH] = mainWindow.getSize();
-  if (curW !== w || curH !== h) {
-    mainWindow.setSize(w, h, false);
+  if (ignore) {
+    mainWindow.setIgnoreMouseEvents(true, { forward: true });
+  } else {
+    mainWindow.setIgnoreMouseEvents(false);
   }
 });
 

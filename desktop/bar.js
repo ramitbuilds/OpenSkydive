@@ -38,6 +38,13 @@ const ro = new ResizeObserver(() => {
 });
 ro.observe(shell);
 
+shell.addEventListener("mouseenter", () => {
+  window.openskydive.setClickThrough(false);
+});
+shell.addEventListener("mouseleave", () => {
+  window.openskydive.setClickThrough(true);
+});
+
 function formatProvider(spec) {
   if (!spec) return "Select model";
   const idx = spec.indexOf(":");
