@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://openskydive.org/protocol/openskydive.v1.json",
+  "title": "OpenSkydive Wire Protocol v1",
+  "description": "Bidirectional real-time computer-use control protocol derived from SkydiveEvents/1. Control envelopes travel as UTF-8 JSON (max 65,536 bytes) over WebSocket text frames or WebRTC SCTP DataChannel. Binary media frames carry a 17-byte big-endian header (>BdII: kind:u8, capture_ntp_sec:f64, frame_seq:u32, display_gen:u32) followed by H.264 Annex-B, JPEG/PNG, or 48kHz stereo PCM/Opus payload.",
+  "x-protocol-version": 1,
+  "x-max-envelope-bytes": 65536,
+  "x-max-text-input-bytes": 8192,
+  "x-max-context-bytes": 32768,
+  "x-binary-media-header": {
+    "struct": ">BdII",
+    "bytes": 17,
+    "fields": [
+      "kind:uint8 (1=video_h264_annexb, 2=video_image, 3=audio_pcm48k_stereo, 4=audio_opus)",
+      "capture_ntp_sec:float64",
+      "frame_seq:uint32",
+      "display_gen:uint32"
+    ]
+  },
+  "type": "object",
+  "required": ["v", "type", "id", "ts", "data"],
+  "additionalProperties": false,
+  "properties": {
+    "v": { "const": 1 },
+    "type": {
+      "type": "string",
+      "enum": [
+        "session.create",
+        "session.created",
+        "input.text.append",
+        "audio.clear",
+        "media.frame.meta",
+        "computer.commands",
+        "computer.command.results",
+        "computer.input.nack",
+        "computer.inspect.started",
+        "computer.label.updated",
+        "computer.safety.started",
+        "computer.safety.finished",
+        "confirm.request",
+        "confirm.reply",
+        "confirm.cancel",
+        "annotations.clear",
+        "canvas.list",
+        "ax.snapshot.request",
+        "ax.snapshot.result",
+        "task.activate",
+        "task.dismiss",
+        "task.finish",
+        "task.updated",
+        "telemetry.report",
+        "error"
+      ]
+    },
+    "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "session_id": { "type": ["string", "null"], "maxLength": 128 },
+    "ts": { "type": "number", "minimum": 0 },
+    "data": { "type": "object" }
+  },
+  "$defs": {
+    "ExecutionMode": {
+      "type": "string",
+      "enum": ["dry-run", "guide", "background", "drive"]
+    },
+    "DisplayDescriptor": {
+      "type": "object",
+      "required": ["display_id", "x", "y", "width", "height", "scale", "is_primary"],
+      "additionalProperties": false,
+      "properties": {
+        "display_id": { "type": "integer", "minimum": 0 },
+        "name": { "type": "string" },
+        "x": { "type": "integer" },
+        "y": { "type": "integer" },
+        "width": { "type": "integer", "minimum": 1 },
+        "height": { "type": "integer", "minimum": 1 },
+        "scale": { "type": "number", "exclusiveMinimum": 0 },
+        "is_primary": { "type": "boolean" }
+      }
+    }
+  }
+}

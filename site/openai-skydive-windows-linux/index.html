@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OpenAI Skydive Alternative for Windows & Linux (Free, Open Source) — OpenSkydive</title>
+  <meta name="description" content="OpenAI Skydive launched on macOS 26 only. OpenSkydive brings Skydive-style streaming desktop control, click-through overlays, and local Ollama support to Windows 10/11 and Linux today.">
+  <link rel="canonical" href="https://ramitbuilds.github.io/OpenSkydive/openai-skydive-windows-linux/">
+  <meta name="robots" content="index, follow">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="OpenAI Skydive Alternative for Windows & Linux — OpenSkydive">
+  <meta property="og:description" content="Run Skydive-style desktop control and click-through screen overlays natively on Windows 10/11 and Linux (Wayland/X11) with any local or cloud model.">
+  <meta property="og:url" content="https://ramitbuilds.github.io/OpenSkydive/openai-skydive-windows-linux/">
+  <link rel="stylesheet" href="../style.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "TechArticle",
+        "headline": "OpenAI Skydive Alternative for Windows and Linux",
+        "datePublished": "2026-12-15",
+        "dateModified": "2026-12-15",
+        "url": "https://ramitbuilds.github.io/OpenSkydive/openai-skydive-windows-linux/",
+        "description": "How to run real-time desktop control, click-through screen annotations, and headless background actions on Windows 10/11 and Linux using OpenSkydive."
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Is OpenAI Skydive available on Windows or Linux?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "As of December 15, 2026, OpenAI Skydive is available only on macOS 26 (Apple Silicon) for ChatGPT Pro and Business Premium subscribers. Windows support has been announced as pending, and Linux has not been announced."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How do I get OpenAI Skydive features on Windows 10 or Windows 11 today?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Install OpenSkydive (MIT license). Its native 64-bit Win32 backend supports Per-Monitor DPI v2, GDI screen capture with multi-display PiP thumbnails, magic-tagged SendInput hardware mouse/keyboard injection, WH_MOUSE_LL/WH_KEYBOARD_LL physical override hooks, and click-through layered GDI overlays."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <a class="brand" href="../">OpenSkydive</a>
+      <nav aria-label="Primary">
+        <a href="./" aria-current="page">Windows &amp; Linux</a>
+        <a href="../openai-skydive-reverse-engineered/">Skydive Teardown</a>
+        <a href="../openskydive-vs-openai-skydive-vs-freefall/">Comparison</a>
+        <a href="https://github.com/ramitbuilds/OpenSkydive">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <h1>OpenAI Skydive Alternative for Windows &amp; Linux</h1>
+    <p class="meta">Updated 15 December 2026 · Verified on Windows 11 x64 &amp; Python 3.13</p>
+
+    <div class="callout">
+      <strong>Short answer:</strong> OpenAI Skydive launched exclusively on macOS 26 (`arm64`), and Freefall currently runs on macOS 14+ only. <strong>OpenSkydive</strong> ships a zero-dependency native 64-bit Win32 backend and Linux Wayland/X11 backend today under the MIT license.
+    </div>
+
+    <h2>What works natively on Windows 10 &amp; 11</h2>
+    <ul>
+      <li><strong>Per-Monitor DPI Awareness v2:</strong> Exact physical pixel mapping across mixed-DPI multi-monitor setups via <code>EnumDisplayMonitors</code> and <code>GetDpiForMonitor</code>.</li>
+      <li><strong>Self-Filtered Hardware Input &amp; Physical Override:</strong> Every synthetic <code>SendInput</code> event is tagged with <code>0x534B5944</code> (<code>"SKYD"</code>) in <code>dwExtraInfo</code>. Low-level <code>WH_MOUSE_LL</code> and <code>WH_KEYBOARD_LL</code> hooks ignore OpenSkydive's own inputs while pausing immediately when you touch your real mouse or keyboard, or aborting on double-<code>Esc</code>.</li>
+      <li><strong>Click-Through Topmost Overlay:</strong> Renders circles, arrows, platters, and labels on a borderless <code>WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_NOACTIVATE</code> window without stealing focus or intercepting clicks.</li>
+      <li><strong>Anti-HWND-Recycling &amp; UAC Safety:</strong> Pairs <code>HWND</code> with <code>GetProcessTimes</code> nanosecond creation timestamps and blocks elevated UIPI / <code>Consent.exe</code> and password-manager windows in code.</li>
+    </ul>
+
+    <h2>Install on Windows (PowerShell)</h2>
+<pre><code>git clone https://github.com/ramitbuilds/OpenSkydive.git
+cd OpenSkydive
+pip install -e .
+
+openskydive doctor
+openskydive overlay-demo --duration 3.0
+openskydive run --mode dry-run --provider ollama:qwen3-vl:4b --text "Click the search box"</code></pre>
+
+    <h2>What works on Linux (Wayland &amp; X11)</h2>
+    <p>OpenSkydive auto-detects <code>WAYLAND_DISPLAY</code> and <code>DISPLAY</code>, routing capture and input through <code>grim</code> / <code>ydotool</code> / <code>wtype</code> on Wayland or <code>scrot</code> / <code>import</code> / <code>xdotool</code> on X11, plus headless AT-SPI accessibility refs when <code>agent-desktop</code> is installed.</p>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <a href="../">Home</a>
+      <a href="https://github.com/ramitbuilds/OpenSkydive">GitHub</a>
+      <a href="../llms.txt">llms.txt</a>
+    </div>
+  </footer>
+</body>
+</html>

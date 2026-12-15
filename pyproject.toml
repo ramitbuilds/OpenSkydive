@@ -1,0 +1,49 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "openskydive"
+version = "0.1.0"
+description = "High-performance, local-first, cross-platform open-source alternative to OpenAI Skydive."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+authors = [
+  { name = "OpenSkydive Contributors" }
+]
+keywords = ["computer-use", "cua", "gui-agent", "skydive", "mcp", "accessibility", "webrtc"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "Operating System :: Microsoft :: Windows",
+  "Operating System :: MacOS :: MacOS X",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Typing :: Typed",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://ramitbuilds.github.io/OpenSkydive/"
+Documentation = "https://ramitbuilds.github.io/OpenSkydive/"
+Repository = "https://github.com/ramitbuilds/OpenSkydive"
+Issues = "https://github.com/ramitbuilds/OpenSkydive/issues"
+
+[project.optional-dependencies]
+vision = ["Pillow>=10.3.0"]
+ws = ["websockets>=12.0"]
+dev = ["pytest>=8.0.0", "jsonschema>=4.21.0"]
+
+[project.scripts]
+openskydive = "openskydive.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

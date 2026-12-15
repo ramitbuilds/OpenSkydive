@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How OpenAI Skydive Works Under the Hood (Binary Teardown via REA)</title>
+  <meta name="description" content="Static binary reverse engineering of OpenAI's Skydive.app (26.1214.1002552): SkydiveEvents/1 DataChannel protocol, LiveKitWebRTC DTLS 1.3 field trials, rtc_reservation, Multi-Display PiP, and IOHIDPostEvent.">
+  <link rel="canonical" href="https://ramitbuilds.github.io/OpenSkydive/openai-skydive-reverse-engineered/">
+  <meta name="robots" content="index, follow">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="How OpenAI Skydive Works Under the Hood (Binary Teardown)">
+  <meta property="og:description" content="Inside Skydive.app 26.1214.1002552: WebRTC pre-reservation, VideoToolbox Annex-B injection, Multi-Display PiP thumbnails, IOHIDPostEvent, and SkydiveEvents/1.">
+  <meta property="og:url" content="https://ramitbuilds.github.io/OpenSkydive/openai-skydive-reverse-engineered/">
+  <link rel="stylesheet" href="../style.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "TechArticle",
+    "headline": "How OpenAI Skydive Works Under the Hood: Binary-Level Reverse Engineering",
+    "datePublished": "2026-12-15",
+    "dateModified": "2026-12-15",
+    "url": "https://ramitbuilds.github.io/OpenSkydive/openai-skydive-reverse-engineered/",
+    "about": "Technical architecture of OpenAI Skydive (com.openai.sky.dive, build 26.1214.1002552) recovered via static Mach-O and ASAR inspection with morluto/rea."
+  }
+  </script>
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <a class="brand" href="../">OpenSkydive</a>
+      <nav aria-label="Primary">
+        <a href="../openai-skydive-windows-linux/">Windows &amp; Linux</a>
+        <a href="./" aria-current="page">Skydive Teardown</a>
+        <a href="../openskydive-vs-openai-skydive-vs-freefall/">Comparison</a>
+        <a href="https://github.com/ramitbuilds/OpenSkydive">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <h1>How OpenAI Skydive Works Under the Hood</h1>
+    <p class="meta">Published 15 December 2026 · Static Mach-O &amp; ASAR analysis of ChatGPT macOS <code>26.1212.32238</code> via <code>morluto/rea</code></p>
+
+    <p>OpenAI Skydive achieves 17× to 26× lower step latency than screenshot-based computer-use loops. Static inspection of the shipped macOS bundle (<code>ChatGPT.app/Contents/Resources/Skydive.app</code>, bundle ID <code>com.openai.sky.dive</code>, version <code>26.1214.1002552</code>) reveals the exact engineering stack behind that speedup.</p>
+
+    <h2>1. Standalone native Swift/Metal binary, not Electron</h2>
+    <p><code>Skydive.app</code> is an 18.3 MB native <code>arm64</code> Swift/AppKit/Metal executable targeting macOS 26 (<code>LSMinimumSystemVersion = 26.0</code>), paired with a 255 KB <code>SkydiveHelper.app</code> LaunchAgent (<code>com.openai.sky.dive.agent</code>) that holds global Carbon hotkeys. The Electron host spawns it and syncs auth/settings over a temporary Unix socket (<code>/tmp/codex-skydive-*/settings.sock</code>) authenticated with a 32-byte <code>SKYDIVE_SETTINGS_TOKEN</code>.</p>
+
+    <h2>2. Pre-reserved WebRTC + DTLS 1.3 &amp; SCTP SNAP field trials</h2>
+    <p>Skydive connects to <code>https+skydive-v1://chatgpt.com/realtime/sd</code> using <code>LiveKitWebRTC.framework</code>. To eliminate the 500–1500 ms cold WebRTC handshake, it pre-reserves an encrypted SDP/ICE answer in SQLite (<code>rtc_reservation</code>) and enables aggressive WebRTC field trials:</p>
+<pre><code>WebRTC-ForceDtls13/Enabled/
+WebRTC-Sctp-Snap/Enabled/
+WebRTC-IceHandshakeDtls/Enabled/
+WebRTC-ProbingScreenshareBwe/2.0,2875,80,40,-60,3/
+WebRTC-Pacer-PadInSilence/Enabled/
+WebRTC-Bwe-ProbingBehavior/min_packet_size:0/</code></pre>
+
+    <h2>3. External VideoToolbox H.264 Annex-B &amp; Multi-Display PiP</h2>
+    <p><code>DesktopCapture</code> records via <code>ScreenCaptureKit</code>, hardware-encodes H.264 Annex-B via <code>VideoToolbox</code> (<code>Skydive.PrepareH264</code>), and injects pre-encoded NALUs directly into WebRTC through <code>ExternalScreenEncoderFactory</code> alongside 48 kHz stereo Opus audio. Multiple displays are composited into a single video stream with clickable thumbnails (red outline = cursor's display) so the model can "peek" at other monitors without moving the user's cursor.</p>
+
+    <h2>4. Line-streaming DSL over SCTP DataChannel (<code>SkydiveEvents/1</code>)</h2>
+    <p>Control events (max 65,536 bytes) travel over SCTP DataChannel (<code>session.created</code>, <code>computer.commands</code>, <code>computer.command.results</code>, <code>computer.input.nack</code>, <code>computer.safety.started</code>/<code>.finished</code>). Rather than verbose JSON tool calls, the model streams line-delimited commands (<code>move X,Y [SPEED]</code>, <code>scrollDY,DX</code>, <code>release</code>, <code>wait TIMESTAMP</code>, <code>circle CX,CY,R ...</code>) synchronized against <code>SkydiveFrameSubmissionFence</code>.</p>
+
+    <h2>5. <code>IOHIDPostEvent</code>, parked virtual cursors &amp; password-manager blocklist</h2>
+    <p><code>DesktopControl.IOHIDMouse</code> injects low-level HID events via <code>IOHIDPostEvent</code> (with fallback to <code>CGEvent</code> Pointer Lock), supports keeping the physical cursor parked via <code>SharedControlCursors</code>, enforces three physical-input quiet timers plus double-<code>Esc</code> stop, and blocks password managers (<code>com.apple.keychainaccess</code>, Bitwarden, Dashlane, NordPass, Proton Pass).</p>
+
+    <p>Read the full 9-part binary report and OpenSkydive implementation blueprint in <a href="https://github.com/ramitbuilds/OpenSkydive/blob/main/docs/REVERSE_ENGINEERING.md"><code>docs/REVERSE_ENGINEERING.md</code></a>.</p>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <a href="../">Home</a>
+      <a href="https://github.com/ramitbuilds/OpenSkydive">GitHub</a>
+      <a href="../llms.txt">llms.txt</a>
+    </div>
+  </footer>
+</body>
+</html>

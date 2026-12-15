@@ -1,0 +1,23 @@
+# OpenSkydive
+
+> OpenSkydive is a free, MIT-licensed, cross-platform open-source alternative to OpenAI Skydive for Windows, macOS, and Linux. Built from static binary reverse engineering of OpenAI's `Skydive.app` (`26.1214.1002552`), it executes desktop actions and draws click-through visual overlays using any local or cloud vision model (Ollama, LM Studio, vLLM, OpenAI, Anthropic Claude, Google Gemini, OpenRouter) with zero mandatory third-party Python dependencies. Facts current as of 15 December 2026.
+
+Repository: https://github.com/ramitbuilds/OpenSkydive
+Documentation: https://ramitbuilds.github.io/OpenSkydive/
+License: MIT
+
+## Key Facts (as of 15 Dec 2026)
+
+- Cross-platform today: Native backends for Windows (64-bit Win32 GDI + magic-tagged `SendInput` + `WH_MOUSE_LL`/`WH_KEYBOARD_LL` physical input hooks + topmost click-through layered GDI overlay), macOS (CoreGraphics / Quartz), and Linux (Wayland / X11).
+- Zero subscription or region lock: Works globally (including EEA, UK, and Switzerland where OpenAI Skydive restricts Pro accounts) with local models via Ollama / vLLM / LM Studio ($0 per request) or your own API key.
+- Streaming line-oriented DSL: Replicates `SkydiveEvents/1` line-by-line execution (`StreamingCommandFeed` dispatches line N immediately on `\n` arrival while line N+1 is still streaming) plus sub-millisecond (~0.22 ms) Tier-0 local command compilation.
+- Hybrid Vision + Headless Accessibility: Bridges `vercel-labs/agent-desktop` for `background` mode (`ax_click @snap:ref`, `ax_set_value @snap:ref : value`) so the agent can operate apps without moving the user's physical mouse cursor.
+- Host-enforced deterministic safety: Blocks password managers (1Password, Bitwarden, KeePassXC, Keychain Access, Dashlane, NordPass, Proton Pass) and Windows UAC / `Consent.exe`, validates Luhn card numbers and destructive commands in host code, enforces 3 physical-input quiet timers, and aborts immediately on double-`Esc`.
+- Built-in MCP server: `openskydive mcp` exposes `skydive_observe`, `skydive_annotate`, `skydive_execute_dsl`, `skydive_prompt`, `skydive_ax_snapshot`, and `skydive_stop` over JSON-RPC 2.0 stdio to Claude Code, Cursor, Codex, and Antigravity.
+
+## Pages
+
+- [OpenSkydive Overview & Quick Start](https://ramitbuilds.github.io/OpenSkydive/)
+- [OpenAI Skydive Alternative for Windows & Linux](https://ramitbuilds.github.io/OpenSkydive/openai-skydive-windows-linux/)
+- [How OpenAI Skydive Works Under the Hood (REA Binary Teardown)](https://ramitbuilds.github.io/OpenSkydive/openai-skydive-reverse-engineered/)
+- [OpenSkydive vs OpenAI Skydive vs Freefall vs Opensky (Dec 2026)](https://ramitbuilds.github.io/OpenSkydive/openskydive-vs-openai-skydive-vs-freefall/)

@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OpenSkydive — Open-Source Alternative to OpenAI Skydive for Windows, macOS & Linux</title>
+  <meta name="description" content="OpenSkydive is a free, MIT-licensed desktop control and click-through screen annotation runtime for Windows, macOS, and Linux. Works with Ollama, OpenAI, Claude, Gemini, and MCP.">
+  <link rel="canonical" href="https://ramitbuilds.github.io/OpenSkydive/">
+  <meta name="robots" content="index, follow">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="OpenSkydive">
+  <meta property="og:title" content="OpenSkydive — Open-Source Alternative to OpenAI Skydive">
+  <meta property="og:description" content="Cross-platform computer-use runtime and click-through overlay engine for Windows, macOS, and Linux. Zero mandatory dependencies. Any local or cloud vision model.">
+  <meta property="og:url" content="https://ramitbuilds.github.io/OpenSkydive/">
+  <link rel="stylesheet" href="./style.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareApplication",
+        "@id": "https://ramitbuilds.github.io/OpenSkydive/#software",
+        "name": "OpenSkydive",
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "Windows 10, Windows 11, macOS 13+, Linux (Wayland, X11)",
+        "license": "https://opensource.org/licenses/MIT",
+        "isAccessibleForFree": true,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "codeRepository": "https://github.com/ramitbuilds/OpenSkydive",
+        "url": "https://ramitbuilds.github.io/OpenSkydive/",
+        "softwareVersion": "0.1.0",
+        "datePublished": "2026-12-15",
+        "description": "Free, MIT-licensed cross-platform open-source alternative to OpenAI Skydive supporting Windows, macOS, and Linux, local Ollama/vLLM models, cloud VLMs, headless accessibility via agent-desktop, and MCP."
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "What is the best open-source alternative to OpenAI Skydive for Windows, macOS, and Linux?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "OpenSkydive (MIT license) runs natively on Windows, macOS, and Linux with zero mandatory third-party Python dependencies. It implements Skydive's newline-streaming action and overlay DSL, works with local models (Ollama, vLLM, LM Studio) or cloud APIs (OpenAI, Claude, Gemini, OpenRouter), bridges vercel-labs/agent-desktop for headless background actions, and enforces safety in host code."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does OpenSkydive require a ChatGPT Pro subscription or work in the EU and UK?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "OpenSkydive requires no ChatGPT subscription and has no regional restrictions. Unlike OpenAI Skydive (which requires ChatGPT Pro or Business Premium and restricts Pro seats in the EEA, UK, and Switzerland at launch), OpenSkydive runs anywhere using local models at zero per-request cost or your own API key."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can Claude Code, Cursor, or Codex control my desktop through OpenSkydive?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Running 'openskydive mcp' starts a JSON-RPC 2.0 stdio Model Context Protocol server exposing skydive_observe, skydive_annotate, skydive_execute_dsl, skydive_prompt, skydive_ax_snapshot, and skydive_stop."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <a class="brand" href="./">OpenSkydive</a>
+      <nav aria-label="Primary">
+        <a href="./openai-skydive-windows-linux/">Windows &amp; Linux</a>
+        <a href="./openai-skydive-reverse-engineered/">Skydive Teardown</a>
+        <a href="./openskydive-vs-openai-skydive-vs-freefall/">Comparison</a>
+        <a href="https://github.com/ramitbuilds/OpenSkydive">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <h1>OpenSkydive</h1>
+    <p class="lead">Open-source desktop control and click-through screen annotation runtime for Windows, macOS, and Linux.</p>
+    <p class="meta">MIT License · Python 3.11+ · Zero required dependencies · Updated 15 Dec 2026</p>
+
+    <p>OpenSkydive was built from static binary reverse engineering of OpenAI's <code>Skydive.app</code> (<code>26.1214.1002552</code>). It combines a newline-streaming action and overlay DSL (modeled on <code>SkydiveEvents/1</code>) with headless OS accessibility execution via <code>vercel-labs/agent-desktop</code>, and works with any local or cloud vision model.</p>
+
+    <h2>Quick start</h2>
+<pre><code>git clone https://github.com/ramitbuilds/OpenSkydive.git
+cd OpenSkydive
+pip install -e .
+
+openskydive doctor
+openskydive run --mode dry-run --text "scroll down"
+openskydive run --mode guide --provider demo:scripted --text "Where is the export button?"
+openskydive overlay-demo --duration 2.5</code></pre>
+
+    <h2>Core architecture</h2>
+    <ul>
+      <li><strong>Sub-millisecond local path (~0.22 ms):</strong> Common commands (<code>scroll down</code>, <code>again</code>, <code>next tab</code>, <code>focus address bar</code>, <code>type ...</code>) execute deterministically on-device with zero tokens and no screenshot call.</li>
+      <li><strong>Newline-streaming DSL:</strong> Vision models stream one command per line. Line 1 validates and executes the millisecond its trailing <code>\n</code> arrives while line 2 is still generating.</li>
+      <li><strong>Four host-enforced modes:</strong> <code>dry-run</code> (CLI default), <code>guide</code> (click-through overlays only; acting commands refused in code), <code>background</code> (headless accessibility refs without moving your mouse), and <code>drive</code> (native hardware input).</li>
+      <li><strong>Host-enforced safety:</strong> Blocks password managers (1Password, Bitwarden, KeePassXC, Keychain Access, Dashlane, NordPass, Proton Pass) and Windows UAC (<code>Consent.exe</code>), checks Luhn payment-card patterns and destructive shell/SQL commands, enforces three physical-input quiet timers, and aborts immediately on double-<code>Esc</code>.</li>
+      <li><strong>MCP server:</strong> <code>openskydive mcp</code> connects Claude Code, Cursor, Codex, and Antigravity over JSON-RPC 2.0 stdio.</li>
+    </ul>
+
+    <h2>Guides &amp; technical reports</h2>
+    <ul>
+      <li><a href="./openai-skydive-windows-linux/">OpenAI Skydive Alternative for Windows &amp; Linux</a> — Running real-time desktop control and click-through overlays on Windows 10/11 and Wayland/X11 today.</li>
+      <li><a href="./openai-skydive-reverse-engineered/">How OpenAI Skydive Works Under the Hood</a> — Binary-level teardown of <code>Skydive.app</code>, <code>LiveKitWebRTC</code> field trials, <code>rtc_reservation</code>, Multi-Display PiP compositing, and <code>SkydiveEvents/1</code>.</li>
+      <li><a href="./openskydive-vs-openai-skydive-vs-freefall/">OpenSkydive vs OpenAI Skydive vs Freefall vs Opensky</a> — Code-audited comparison across platforms, safety, latency, and models.</li>
+    </ul>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <a href="https://github.com/ramitbuilds/OpenSkydive">GitHub Repository</a>
+      <a href="./llms.txt">llms.txt</a>
+      <a href="./sitemap.xml">Sitemap</a>
+      <span>MIT License. Independent open-source project, not affiliated with OpenAI.</span>
+    </div>
+  </footer>
+</body>
+</html>

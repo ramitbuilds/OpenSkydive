@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OpenSkydive vs OpenAI Skydive vs Freefall vs Opensky (Dec 2026)</title>
+  <meta name="description" content="Code-audited side-by-side comparison of OpenAI Skydive and its top open-source alternatives: OpenSkydive, Freefall, and Opensky across Windows, macOS, Linux, safety, and local models.">
+  <link rel="canonical" href="https://ramitbuilds.github.io/OpenSkydive/openskydive-vs-openai-skydive-vs-freefall/">
+  <meta name="robots" content="index, follow">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="OpenSkydive vs OpenAI Skydive vs Freefall vs Opensky (Dec 2026)">
+  <meta property="og:description" content="Factual engineering comparison of OpenAI Skydive, OpenSkydive, Freefall, and Opensky as of 15 December 2026.">
+  <meta property="og:url" content="https://ramitbuilds.github.io/OpenSkydive/openskydive-vs-openai-skydive-vs-freefall/">
+  <link rel="stylesheet" href="../style.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "OpenSkydive vs OpenAI Skydive vs Freefall vs Opensky (Dec 2026)",
+    "datePublished": "2026-12-15",
+    "dateModified": "2026-12-15",
+    "url": "https://ramitbuilds.github.io/OpenSkydive/openskydive-vs-openai-skydive-vs-freefall/"
+  }
+  </script>
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <a class="brand" href="../">OpenSkydive</a>
+      <nav aria-label="Primary">
+        <a href="../openai-skydive-windows-linux/">Windows &amp; Linux</a>
+        <a href="../openai-skydive-reverse-engineered/">Skydive Teardown</a>
+        <a href="./" aria-current="page">Comparison</a>
+        <a href="https://github.com/ramitbuilds/OpenSkydive">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <h1>OpenSkydive vs OpenAI Skydive vs Freefall vs Opensky</h1>
+    <p class="meta">Code-audited facts as of 15 December 2026</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Dimension</th>
+            <th>OpenAI Skydive</th>
+            <th>OpenSkydive</th>
+            <th>Freefall</th>
+            <th>Opensky (saadkamal)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th>License &amp; cost</th>
+            <td>Closed ($100+/mo Pro)</td>
+            <td>MIT ($0 + BYO/local model)</td>
+            <td>MIT ($0 + BYO/local model)</td>
+            <td>MIT ($0 + BYO/local model)</td>
+          </tr>
+          <tr>
+            <th>Working platforms</th>
+            <td>macOS 26 (<code>arm64</code>)</td>
+            <td>Windows, macOS, Linux</td>
+            <td>macOS 14+ (Win/Linux WIP)</td>
+            <td>Windows, macOS, Linux</td>
+          </tr>
+          <tr>
+            <th>Runtime footprint</th>
+            <td>Native Swift + Metal</td>
+            <td>Python stdlib + native FFI (0 deps)</td>
+            <td>Python + Swift app</td>
+            <td>Electron / Chromium</td>
+          </tr>
+          <tr>
+            <th>Models</th>
+            <td>GPT-6.1 Terra only</td>
+            <td>Any cloud or local VLM</td>
+            <td>Any cloud or local VLM</td>
+            <td>Gemini Live, Realtime, Codex, Ollama</td>
+          </tr>
+          <tr>
+            <th>Headless pointer-parked mode</th>
+            <td>Virtual cursor styles</td>
+            <td>Yes (<code>agent-desktop</code> AX/UIA/AT-SPI)</td>
+            <td>Yes (macOS <code>AXUIElement</code>)</td>
+            <td>No</td>
+          </tr>
+          <tr>
+            <th>Multi-display PiP &amp; <code>peek</code></th>
+            <td>Yes</td>
+            <td>Yes</td>
+            <td>No</td>
+            <td>No</td>
+          </tr>
+          <tr>
+            <th>Safety enforcement</th>
+            <td>Host + cloud transactional gate</td>
+            <td>Host code (blocklist, Luhn, holds, 3 quiet timers, double-<code>Esc</code>)</td>
+            <td>Host code (confirm pill, app mask, double-<code>Esc</code>)</td>
+            <td>Prompted to model (not OS-enforced)</td>
+          </tr>
+          <tr>
+            <th>MCP server</th>
+            <td>No</td>
+            <td>Yes (<code>openskydive mcp</code>)</td>
+            <td>Yes (<code>freefall mcp</code>)</td>
+            <td>No</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>Which one should you pick?</h2>
+    <ul>
+      <li><strong>OpenSkydive:</strong> Best if you want cross-platform native support (especially Windows 10/11 and Linux alongside macOS), zero dependency bloat, host-enforced safety, headless <code>agent-desktop</code> background control, and an MCP server.</li>
+      <li><strong>Freefall:</strong> Great choice on macOS 14+ if you want an out-of-the-box Swift menu-bar GUI with push-to-talk microphone capture and spoken replies today.</li>
+      <li><strong>Opensky (saadkamal):</strong> Convenient if you want a pre-packaged Electron GUI installer with Gemini Live microphone streaming and accept prompt-level safety confirmation.</li>
+      <li><strong>OpenAI Skydive:</strong> Lowest-friction option if you run macOS 26 outside the EEA/UK, already pay for ChatGPT Pro or Business Premium, and only need OpenAI's cloud model.</li>
+    </ul>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <a href="../">Home</a>
+      <a href="https://github.com/ramitbuilds/OpenSkydive">GitHub</a>
+      <a href="../llms.txt">llms.txt</a>
+    </div>
+  </footer>
+</body>
+</html>
