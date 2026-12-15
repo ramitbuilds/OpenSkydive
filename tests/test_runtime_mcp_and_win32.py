@@ -200,7 +200,18 @@ class TestRuntimeMCPAndWin32(unittest.TestCase):
 
         # Verify glass app & voice modules import cleanly
         from openskydive.app_ui import OpenSkydiveGlassApp  # noqa: F401
+        from openskydive.config import load_dotenv
         from openskydive.voice import WindowsVoiceRecognizer  # noqa: F401
+
+        import os, tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as td:
+            env_f = Path(td) / ".env"
+            env_f.write_text('OPENSKYDIVE_TEST_VAR="hello_env"\n# comment\n', encoding="utf-8")
+            os.environ.pop("OPENSKYDIVE_TEST_VAR", None)
+            loaded = load_dotenv((env_f,))
+            self.assertEqual(loaded, [env_f])
+            self.assertEqual(os.environ.pop("OPENSKYDIVE_TEST_VAR", None), "hello_env")
 
 
 if __name__ == "__main__":

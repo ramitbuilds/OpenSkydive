@@ -11,6 +11,7 @@ import time
 from typing import Any
 
 from openskydive import __version__
+from openskydive.config import load_dotenv
 from openskydive.dsl import parse_dsl_program
 from openskydive.mcp_server import OpenSkydiveMCPServer
 from openskydive.platform import create_platform
@@ -37,6 +38,11 @@ def _visible_env_keys() -> list[str]:
 
 
 def _build_parser() -> argparse.ArgumentParser:
+    default_mode = os.environ.get("OPENSKYDIVE_MODE", ExecutionMode.DRY_RUN.value)
+    if default_mode not in {m.value for m in ExecutionMode}:
+        default_mode = ExecutionMode.DRY_RUN.value
+    default_provider = os.environ.get("OPENSKYDIVE_PROVIDER", "demo:scripted")
+
     parser = argparse.ArgumentParser(
         prog="openskydive",
         description="OpenSkydive — High-performance, local-first open-source alternative to OpenAI Skydive.",
@@ -57,13 +63,13 @@ def _build_parser() -> argparse.ArgumentParser:
         "--mode",
         type=str,
         choices=[m.value for m in ExecutionMode],
-        default=ExecutionMode.DRY_RUN.value,
+        default=default_mode,
         help="Execution mode (default: dry-run).",
     )
     p_run.add_argument(
         "--provider",
         type=str,
-        default="demo:scripted",
+        default=default_provider,
         help="Model provider spec 'vendor:model' (default: demo:scripted).",
     )
     p_run.add_argument("--api-key", type=str, default=None, help="Optional API key overriding env vars.")
@@ -96,10 +102,10 @@ def _build_parser() -> argparse.ArgumentParser:
         "--mode",
         type=str,
         choices=[m.value for m in ExecutionMode],
-        default=ExecutionMode.DRY_RUN.value,
+        default=default_mode,
         help="Initial execution mode (default: dry-run).",
     )
-    p_app.add_argument("--provider", type=str, default="demo:scripted")
+    p_app.add_argument("--provider", type=str, default=default_provider)
     p_app.add_argument("--api-key", type=str, default=None)
     p_app.add_argument("--max-steps", type=int, default=8)
     p_app.add_argument("--db", type=str, default="runs/openskydive.sqlite3")
@@ -360,6 +366,7 @@ def _cmd_overlay_demo(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    load_dotenv()
     parser = _build_parser()
     args = parser.parse_args(argv)
 
