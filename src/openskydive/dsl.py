@@ -606,6 +606,42 @@ class ClearAnnotationsCommand:
         return "clear"
 
 
+@dataclass(frozen=True, slots=True)
+class DoneCommand:
+    """`done [SUMMARY]` — signals the multi-turn loop that the user's goal is complete."""
+
+    summary: str = ""
+
+    @property
+    def is_mutating(self) -> bool:
+        return False
+
+    @property
+    def is_overlay_only(self) -> bool:
+        return False
+
+    def to_dsl(self) -> str:
+        return f"done {self.summary}".strip()
+
+
+@dataclass(frozen=True, slots=True)
+class FailCommand:
+    """`fail [REASON]` — signals the multi-turn loop that the goal cannot be completed."""
+
+    reason: str = ""
+
+    @property
+    def is_mutating(self) -> bool:
+        return False
+
+    @property
+    def is_overlay_only(self) -> bool:
+        return False
+
+    def to_dsl(self) -> str:
+        return f"fail {self.reason}".strip()
+
+
 OverlayShape: TypeAlias = (
     CircleShape | ArcShape | LineShape | PolylineShape | PlatterShape | LabelShape
 )
@@ -632,6 +668,8 @@ DSLCommand: TypeAlias = (
     | PlatterShape
     | LabelShape
     | ClearAnnotationsCommand
+    | DoneCommand
+    | FailCommand
 )
 
 
@@ -763,6 +801,12 @@ def _dispatch_parse(raw_line: str, stripped: str) -> DSLCommand:
         if rest_stripped:
             raise DSLParseError("clear takes no arguments")
         return ClearAnnotationsCommand()
+
+    if verb == "done":
+        return DoneCommand(summary=rest_stripped.strip())
+
+    if verb == "fail":
+        return FailCommand(reason=rest_stripped.strip())
 
     if verb == "label":
         if ":" not in rest_stripped:

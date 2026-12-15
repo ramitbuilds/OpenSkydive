@@ -65,10 +65,29 @@ def _build_parser() -> argparse.ArgumentParser:
         default="demo:scripted",
         help="Model provider spec 'vendor:model' (default: demo:scripted).",
     )
+    p_run.add_argument("--api-key", type=str, default=None, help="Optional API key overriding env vars.")
+    p_run.add_argument("--loop", action="store_true", help="Run multi-step closed-loop until done/fail or --max-steps.")
+    p_run.add_argument("--max-steps", type=int, default=8, help="Max turns in --loop mode (default: 8).")
     p_run.add_argument("--db", type=str, default=":memory:", help="SQLite store path.")
     p_run.add_argument("--auto-confirm", action="store_true", help="Auto-approve sensitive confirmations.")
     p_run.add_argument("--mock", action="store_true", help="Run against virtual mock desktop.")
     p_run.add_argument("--json", action="store_true", help="Emit JSON output.")
+
+    # live (interactive multi-turn companion REPL)
+    p_live = sub.add_parser("live", help="Interactive multi-turn desktop control session.")
+    p_live.add_argument(
+        "--mode",
+        type=str,
+        choices=[m.value for m in ExecutionMode],
+        default=ExecutionMode.DRIVE.value,
+        help="Initial execution mode (default: drive).",
+    )
+    p_live.add_argument("--provider", type=str, default="demo:scripted")
+    p_live.add_argument("--api-key", type=str, default=None, help="Optional API key overriding env vars.")
+    p_live.add_argument("--max-steps", type=int, default=10, help="Max steps per goal (default: 10).")
+    p_live.add_argument("--db", type=str, default="runs/openskydive.sqlite3", help="SQLite WAL store path.")
+    p_live.add_argument("--auto-confirm", action="store_true")
+    p_live.add_argument("--mock", action="store_true")
 
     # overlay-demo
     p_ov = sub.add_parser("overlay-demo", help="Draw a live click-through visual annotation demo.")
@@ -153,7 +172,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
         enable_input_hooks=enable_hooks,
         enable_live_overlay=(mode != ExecutionMode.DRY_RUN) and not args.mock,
     )
-    provider = create_provider(args.provider)
+    provider = create_provider(args.provider, api_key=args.api_key)
     store = SkydiveStore(args.db)
 
     def _confirm(reason: str, cmd: Any) -> bool:
@@ -177,31 +196,127 @@ def _cmd_run(args: argparse.Namespace) -> int:
         if args.dsl:
             cmds = parse_dsl_program(args.dsl)
             turn = runtime.execute_dsl_lines(cmds)
+            turns = [turn]
+            goal_ok = turn.interrupted_scope is None and all(r.ok for r in turn.receipts)
+            goal_summary = turn.done_summary or ("OK" if goal_ok else "Failed")
+        elif args.loop:
+            goal_res = runtime.execute_goal(args.text, max_steps=args.max_steps)
+            turns = goal_res.turns
+            goal_ok = goal_res.completed
+            goal_summary = goal_res.summary
         else:
             turn = runtime.execute_prompt(args.text)
+            turns = [turn]
+            goal_ok = turn.interrupted_scope is None and all(r.ok for r in turn.receipts)
+            goal_summary = turn.done_summary or ("OK" if goal_ok else "Failed")
 
-        ok = turn.interrupted_scope is None and all(r.ok for r in turn.receipts)
+        last_turn = turns[-1]
         payload = {
-            "ok": ok,
-            "run_id": turn.run_id,
-            "tier": turn.tier,
+            "ok": goal_ok,
+            "summary": goal_summary,
+            "run_id": runtime.run_id,
+            "steps": len(turns),
+            "tier": last_turn.tier,
             "mode": mode.value,
             "provider": provider.spec,
-            "commands": [c.to_dsl() for c in turn.commands],
-            "receipts": [r.to_dict() for r in turn.receipts],
-            "clocks": [c.to_dict() for c in turn.clocks],
-            "interrupted_scope": turn.interrupted_scope.value if turn.interrupted_scope else None,
+            "commands": [c.to_dsl() for t in turns for c in t.commands],
+            "receipts": [r.to_dict() for t in turns for r in t.receipts],
+            "clocks": [c.to_dict() for t in turns for c in t.clocks],
+            "interrupted_scope": (
+                last_turn.interrupted_scope.value if last_turn.interrupted_scope else None
+            ),
         }
         if args.json:
             print(json.dumps(payload, indent=2))
         else:
-            print(f"[{mode.value.upper()}] {turn.tier} ({provider.spec}) -> run={turn.run_id}")
-            for cmd, rec, clk in zip(turn.commands, turn.receipts, turn.clocks):
-                status = "OK" if rec.ok else f"ERR({rec.error})"
-                print(
-                    f"  {rec.cmd_id}: {cmd.to_dsl():<48} [{rec.via}] {status} ({clk.total_ms:.2f} ms)"
-                )
-        return 0 if ok else 1
+            print(f"[{mode.value.upper()}] {provider.spec} -> run={runtime.run_id} ({len(turns)} step(s))")
+            for step_i, t in enumerate(turns, start=1):
+                for cmd, rec, clk in zip(t.commands, t.receipts, t.clocks):
+                    status = "OK" if rec.ok else f"ERR({rec.error})"
+                    print(
+                        f"  [{step_i}] {rec.cmd_id}: {cmd.to_dsl():<46} [{rec.via}] {status} ({clk.total_ms:.2f} ms)"
+                    )
+            if args.loop:
+                print(f"Result: {'DONE' if goal_ok else 'STOPPED'} — {goal_summary}")
+        return 0 if goal_ok else 1
+    finally:
+        store.close()
+        plat.close()
+
+
+def _cmd_live(args: argparse.Namespace) -> int:
+    mode = ExecutionMode(args.mode)
+    policy = SafetyPolicy(mode=mode)
+    monitor = HumanPriorityMonitor.from_policy(policy)
+    enable_hooks = not args.mock
+    plat = create_platform(
+        use_mock=args.mock,
+        human_monitor=monitor,
+        enable_input_hooks=enable_hooks,
+        enable_live_overlay=not args.mock,
+    )
+    provider = create_provider(args.provider, api_key=args.api_key)
+    store = SkydiveStore(args.db)
+
+    def _confirm(reason: str, cmd: Any) -> bool:
+        if args.auto_confirm:
+            return True
+        if not sys.stdin.isatty():
+            return False
+        ans = input(f"[Safety Confirm] {cmd.to_dsl()} ({reason}) [y/N]: ").strip().lower()
+        return ans in ("y", "yes")
+
+    runtime = SkydiveSessionRuntime(
+        platform=plat,
+        provider=provider,
+        policy=policy,
+        store=store,
+        confirm_callback=_confirm,
+    )
+    runtime.human_monitor = monitor
+
+    print(f"OpenSkydive v{__version__} Live Session ({plat.platform_name})")
+    print(f"  Provider : {provider.spec}")
+    print(f"  Mode     : {runtime.safety.mode.value}")
+    print("  Commands : /mode <dry-run|guide|background|drive>, /clear, /stop, /quit")
+    print("  Safety   : Press Esc twice anytime to emergency-stop and release all keys.\n")
+
+    try:
+        while True:
+            try:
+                line = input(f"openskydive [{runtime.safety.mode.value}]> ").strip()
+            except (EOFError, KeyboardInterrupt):
+                print()
+                break
+            if not line:
+                continue
+            if line in ("/quit", "/exit", "exit", "quit"):
+                break
+            if line == "/clear":
+                plat.clear_overlays()
+                print("Overlays cleared.")
+                continue
+            if line == "/stop":
+                rel = runtime.emergency_stop()
+                print(f"Emergency stop triggered. Released: {rel}")
+                continue
+            if line.startswith("/mode "):
+                raw_m = line.split(" ", 1)[1].strip()
+                try:
+                    runtime.safety.set_mode(ExecutionMode(raw_m))
+                    print(f"Mode switched to: {runtime.safety.mode.value}")
+                except Exception as exc:  # noqa: BLE001
+                    print(f"Cannot switch mode: {exc}")
+                continue
+
+            runtime.human_monitor.reset_emergency_stop()
+            goal_res = runtime.execute_goal(line, max_steps=args.max_steps)
+            for idx, t in enumerate(goal_res.turns, start=1):
+                for cmd, rec, clk in zip(t.commands, t.receipts, t.clocks):
+                    st = "OK" if rec.ok else f"ERR({rec.error})"
+                    print(f"  [{idx}] {cmd.to_dsl():<44} [{rec.via}] {st} ({clk.total_ms:.1f} ms)")
+            print(f"-> {'DONE' if goal_res.completed else 'STOPPED'}: {goal_res.summary}\n")
+        return 0
     finally:
         store.close()
         plat.close()
@@ -236,6 +351,8 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_doctor(args)
     if args.subcommand == "run":
         return _cmd_run(args)
+    if args.subcommand == "live":
+        return _cmd_live(args)
     if args.subcommand == "overlay-demo":
         return _cmd_overlay_demo(args)
     if args.subcommand == "mcp":

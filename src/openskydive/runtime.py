@@ -22,7 +22,9 @@ from openskydive.dsl import (
     ClearAnnotationsCommand,
     ClickCommand,
     ConfirmCommand,
+    DoneCommand,
     DSLCommand,
+    FailCommand,
     HotkeyCommand,
     MouseHoldCommand,
     MouseReleaseCommand,
@@ -71,6 +73,20 @@ class TurnResult:
     clocks: list[ActionClockReport] = field(default_factory=list)
     interrupted_scope: InterruptionScope | None = None
     released_on_interrupt: list[str] = field(default_factory=list)
+    done_summary: str | None = None
+    failed_reason: str | None = None
+
+
+@dataclass(slots=True)
+class GoalResult:
+    """Structured summary of a multi-turn closed-loop goal execution."""
+
+    run_id: str
+    goal: str
+    completed: bool
+    summary: str
+    turns: list[TurnResult] = field(default_factory=list)
+    interrupted_scope: InterruptionScope | None = None
 
 
 class SkydiveSessionRuntime:
@@ -158,7 +174,13 @@ class SkydiveSessionRuntime:
         )
         return merged
 
-    def execute_prompt(self, user_prompt: str, *, max_width: int = 1280) -> TurnResult:
+    def execute_prompt(
+        self,
+        user_prompt: str,
+        *,
+        max_width: int = 1280,
+        recent_steps: tuple[str, ...] = (),
+    ) -> TurnResult:
         """Run one spoken or typed instruction through Tier-0 fast path or Tier-2 streaming VLM."""
         # Validate wire input length invariant (1..8192 UTF-8 bytes)
         WireEnvelope.create(
@@ -239,13 +261,17 @@ class SkydiveSessionRuntime:
         first_token_ms: float | None = None
         raw_assistant_lines: list[str] = []
 
-        for delta in self.provider.stream_plan(
-            user_prompt=user_prompt,
-            observation=obs,
-            mode=self.safety.mode,
-            custom_instructions=self.custom_instructions,
-            ax_summary=ax_summary,
-        ):
+        stream_kwargs: dict = {
+            "user_prompt": user_prompt,
+            "observation": obs,
+            "mode": self.safety.mode,
+            "custom_instructions": self.custom_instructions,
+            "ax_summary": ax_summary,
+        }
+        if recent_steps:
+            stream_kwargs["recent_steps"] = recent_steps
+
+        for delta in self.provider.stream_plan(**stream_kwargs):
             now_perf = time.perf_counter()
             if first_token_ms is None:
                 first_token_ms = (now_perf - inf_start) * 1000.0
@@ -300,6 +326,95 @@ class SkydiveSessionRuntime:
             reason=res.interrupted_scope.value if res.interrupted_scope else None,
         )
         return res
+
+    def execute_goal(
+        self,
+        goal: str,
+        *,
+        max_steps: int = 10,
+        max_width: int = 1280,
+        step_delay_sec: float = 0.2,
+    ) -> GoalResult:
+        """Closed-loop multi-turn execution: observe -> stream DSL -> act -> re-observe until done."""
+        turns: list[TurnResult] = []
+        history: list[str] = []
+        last_sig: tuple[str, ...] | None = None
+        repeat_count = 0
+
+        for step_idx in range(1, max(1, max_steps) + 1):
+            turn = self.execute_prompt(
+                goal,
+                max_width=max_width,
+                recent_steps=tuple(history),
+            )
+            turns.append(turn)
+
+            if turn.interrupted_scope is not None:
+                return GoalResult(
+                    run_id=self.run_id,
+                    goal=goal,
+                    completed=False,
+                    summary=f"Interrupted at step {step_idx}: {turn.interrupted_scope.value}",
+                    turns=turns,
+                    interrupted_scope=turn.interrupted_scope,
+                )
+
+            if turn.failed_reason is not None:
+                return GoalResult(
+                    run_id=self.run_id,
+                    goal=goal,
+                    completed=False,
+                    summary=turn.failed_reason or f"Failed at step {step_idx}",
+                    turns=turns,
+                )
+
+            if turn.done_summary is not None or turn.tier == "tier0-instant":
+                return GoalResult(
+                    run_id=self.run_id,
+                    goal=goal,
+                    completed=True,
+                    summary=turn.done_summary or "Completed",
+                    turns=turns,
+                )
+
+            if not turn.commands or any(not r.ok for r in turn.receipts):
+                err = next((r.error for r in turn.receipts if not r.ok and r.error), "No commands emitted")
+                return GoalResult(
+                    run_id=self.run_id,
+                    goal=goal,
+                    completed=False,
+                    summary=f"Stopped at step {step_idx}: {err}",
+                    turns=turns,
+                )
+
+            sig = tuple(c.to_dsl() for c in turn.commands)
+            if sig == last_sig:
+                repeat_count += 1
+                if repeat_count >= 2:
+                    return GoalResult(
+                        run_id=self.run_id,
+                        goal=goal,
+                        completed=False,
+                        summary=f"Anti-stall guard stopped repeated action sequence at step {step_idx}",
+                        turns=turns,
+                    )
+            else:
+                last_sig = sig
+                repeat_count = 0
+
+            for c, r in zip(turn.commands, turn.receipts):
+                history.append(f"step {step_idx}: {c.to_dsl()} -> {'ok' if r.ok else r.error}")
+
+            if step_idx < max_steps and step_delay_sec > 0:
+                time.sleep(step_delay_sec)
+
+        return GoalResult(
+            run_id=self.run_id,
+            goal=goal,
+            completed=False,
+            summary=f"Reached max_steps={max_steps} without explicit done",
+            turns=turns,
+        )
 
     def execute_dsl_lines(self, commands: list[DSLCommand]) -> TurnResult:
         """Execute a pre-parsed batch of DSL commands directly (for MCP / scripting)."""
@@ -483,6 +598,12 @@ class SkydiveSessionRuntime:
                 dispatch_ms=round(dispatch_ms, 3),
             )
             self._finalize_command(cmd, receipt, clock, turn_result)
+            if isinstance(cmd, DoneCommand):
+                turn_result.done_summary = cmd.summary or "Done"
+                return False
+            if isinstance(cmd, FailCommand):
+                turn_result.failed_reason = cmd.reason or "Failed"
+                return False
             if not receipt.ok:
                 return False
 
@@ -579,6 +700,24 @@ class SkydiveSessionRuntime:
                     executed_at_sec=time.monotonic(),
                     via="confirm",
                     details={"cancel": cmd.cancel},
+                )
+
+            if isinstance(cmd, DoneCommand):
+                return CommandReceipt(
+                    cmd_id=cmd_id,
+                    ok=True,
+                    executed_at_sec=time.monotonic(),
+                    via="goal-done",
+                    details={"summary": cmd.summary},
+                )
+
+            if isinstance(cmd, FailCommand):
+                return CommandReceipt(
+                    cmd_id=cmd_id,
+                    ok=False,
+                    executed_at_sec=time.monotonic(),
+                    via="goal-fail",
+                    error=cmd.reason or "Goal failed",
                 )
 
             if isinstance(cmd, MoveCommand):

@@ -38,6 +38,7 @@ class _InterruptMidStreamProvider(ModelProvider):
         mode: ExecutionMode,
         custom_instructions: str = "",
         ax_summary: str = "",
+        recent_steps: tuple[str, ...] = (),
     ) -> Iterator[str]:
         yield "mouse_button_hold left\n"
         # User hits Esc twice right after line 1 executes!

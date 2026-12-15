@@ -32,6 +32,7 @@ def build_skydive_system_prompt(
     *,
     custom_instructions: str = "",
     ax_summary: str = "",
+    recent_steps: tuple[str, ...] = (),
 ) -> str:
     """Build the system prompt instructing any VLM to stream OpenSkydive DSL lines."""
     pip_note = ""
@@ -45,27 +46,36 @@ def build_skydive_system_prompt(
             "Emit `peek DISPLAY_ID` to inspect another display without moving the mouse."
         )
 
+    fg_note = ""
+    if obs.foreground_window is not None:
+        fg_note = (
+            f"\nForeground window: {obs.foreground_window.process_name!r} "
+            f"(title: {obs.foreground_window.title!r})"
+        )
+
     mode_rule = {
         ExecutionMode.GUIDE: (
             "MODE: GUIDE. You MUST ONLY emit overlay drawing commands (`circle`, `arrow`, "
-            "`line`, `platter`, `label`, `clear`). NEVER emit `click`, `move`, `text`, or `hotkey`."
+            "`line`, `platter`, `label`, `clear`) and `done`. NEVER emit `click`, `move`, `text`, or `hotkey`."
         ),
         ExecutionMode.BACKGROUND: (
             "MODE: BACKGROUND. Keep the user's pointer parked. Use ONLY `ax_click @snap:ref`, "
-            "`ax_focus @snap:ref`, `ax_set_value @snap:ref : TEXT`, and overlay commands."
+            "`ax_focus @snap:ref`, `ax_set_value @snap:ref : TEXT`, overlay commands, and `done`."
         ),
         ExecutionMode.DRY_RUN: (
-            "MODE: DRY-RUN. Emit the exact desktop and overlay commands needed to fulfill the request."
+            "MODE: DRY-RUN. Emit the exact desktop and overlay commands needed to fulfill the request, ending with `done` when finished."
         ),
         ExecutionMode.DRIVE: (
-            "MODE: DRIVE. Emit precise desktop commands and helpful visual overlay annotations."
+            "MODE: DRIVE. Emit the next 1..4 immediate actions to advance the goal based on the current screen, "
+            "or emit `done <summary>` when the goal is visibly complete, or `fail <reason>` if impossible."
         ),
     }[mode]
 
     lines = [
         "You are OpenSkydive, a real-time computer-use execution engine.",
         "Respond ONLY with valid OpenSkydive DSL commands, ONE command per line. No prose, no markdown explanations.",
-        f"Active picture dimensions: {obs.picture_width}x{obs.picture_height} pixels (display {obs.active_display.display_id}).",
+        f"Active picture: {obs.picture_width}x{obs.picture_height} px (display {obs.active_display.display_id}), cursor at ({obs.cursor_x},{obs.cursor_y}).",
+        fg_note,
         mode_rule,
         pip_note,
         "\nSupported DSL Grammar (picture-pixel coordinates):",
@@ -88,7 +98,12 @@ def build_skydive_system_prompt(
         "  platter X1,Y1,X2,Y2 [tint COLOR] [radius N] [id NAME]",
         "  label X,Y [COLOR] [size N] [emphasized] [id NAME] : TEXT",
         "  clear",
+        "  done [SUMMARY]",
+        "  fail [REASON]",
     ]
+    if recent_steps:
+        hist = "\n".join(f"  - {s}" for s in recent_steps[-10:])
+        lines.append(f"\nActions already taken in this task (do not repeat completed steps):\n{hist}")
     if ax_summary:
         lines.append(f"\nAccessibility Snapshot Refs:\n{ax_summary}")
     if custom_instructions.strip():
@@ -116,6 +131,7 @@ class ModelProvider(ABC):
         mode: ExecutionMode,
         custom_instructions: str = "",
         ax_summary: str = "",
+        recent_steps: tuple[str, ...] = (),
     ) -> Iterator[str]: ...
 
 
@@ -151,7 +167,11 @@ class DemoScriptedProvider(ModelProvider):
         mode: ExecutionMode,
         custom_instructions: str = "",
         ax_summary: str = "",
+        recent_steps: tuple[str, ...] = (),
     ) -> Iterator[str]:
+        if recent_steps:
+            yield "done Scripted demo step completed\n"
+            return
         cx = max(40, observation.picture_width // 2)
         cy = max(40, observation.picture_height // 2)
         ax_x = max(10, cx - 90)
@@ -208,13 +228,18 @@ class OpenAICompatibleProvider(ModelProvider):
         mode: ExecutionMode,
         custom_instructions: str = "",
         ax_summary: str = "",
+        recent_steps: tuple[str, ...] = (),
     ) -> Iterator[str]:
         if self._vendor in ("openai", "openrouter") and not self._api_key:
             env_name = "OPENROUTER_API_KEY" if self._vendor == "openrouter" else "OPENAI_API_KEY"
             raise ModelProviderError(f"Missing {env_name} for provider {self.spec}")
 
         sys_prompt = build_skydive_system_prompt(
-            observation, mode, custom_instructions=custom_instructions, ax_summary=ax_summary
+            observation,
+            mode,
+            custom_instructions=custom_instructions,
+            ax_summary=ax_summary,
+            recent_steps=recent_steps,
         )
         b64_img = base64.b64encode(observation.image_bytes).decode("ascii")
         data_uri = f"data:{observation.media_type};base64,{b64_img}"
@@ -293,12 +318,17 @@ class AnthropicProvider(ModelProvider):
         mode: ExecutionMode,
         custom_instructions: str = "",
         ax_summary: str = "",
+        recent_steps: tuple[str, ...] = (),
     ) -> Iterator[str]:
         if not self._api_key:
             raise ModelProviderError("Missing ANTHROPIC_API_KEY for Anthropic provider")
 
         sys_prompt = build_skydive_system_prompt(
-            observation, mode, custom_instructions=custom_instructions, ax_summary=ax_summary
+            observation,
+            mode,
+            custom_instructions=custom_instructions,
+            ax_summary=ax_summary,
+            recent_steps=recent_steps,
         )
         b64_img = base64.b64encode(observation.image_bytes).decode("ascii")
         body = {
@@ -384,12 +414,17 @@ class GeminiProvider(ModelProvider):
         mode: ExecutionMode,
         custom_instructions: str = "",
         ax_summary: str = "",
+        recent_steps: tuple[str, ...] = (),
     ) -> Iterator[str]:
         if not self._api_key:
             raise ModelProviderError("Missing GEMINI_API_KEY / GOOGLE_API_KEY for Gemini provider")
 
         sys_prompt = build_skydive_system_prompt(
-            observation, mode, custom_instructions=custom_instructions, ax_summary=ax_summary
+            observation,
+            mode,
+            custom_instructions=custom_instructions,
+            ax_summary=ax_summary,
+            recent_steps=recent_steps,
         )
         b64_img = base64.b64encode(observation.image_bytes).decode("ascii")
         body = {
@@ -438,7 +473,7 @@ class GeminiProvider(ModelProvider):
             raise ModelProviderError(f"{self.spec} connection error: {exc}") from exc
 
 
-def create_provider(spec: str) -> ModelProvider:
+def create_provider(spec: str, *, api_key: str | None = None) -> ModelProvider:
     """Parse a `vendor:model` string and return the matching streaming ModelProvider."""
     if ":" not in spec:
         raise ValueError(
@@ -457,39 +492,39 @@ def create_provider(spec: str) -> ModelProvider:
             vendor="openai",
             model=model,
             base_url=os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1"),
-            api_key=os.environ.get("OPENAI_API_KEY"),
+            api_key=api_key or os.environ.get("OPENAI_API_KEY"),
         )
     if vendor == "openrouter":
         return OpenAICompatibleProvider(
             vendor="openrouter",
             model=model,
             base_url="https://openrouter.ai/api/v1",
-            api_key=os.environ.get("OPENROUTER_API_KEY"),
+            api_key=api_key or os.environ.get("OPENROUTER_API_KEY"),
         )
     if vendor == "ollama":
         return OpenAICompatibleProvider(
             vendor="ollama",
             model=model,
             base_url=os.environ.get("OLLAMA_BASE_URL", "http://127.0.0.1:11434/v1"),
-            api_key=os.environ.get("OLLAMA_API_KEY", "ollama"),
+            api_key=api_key or os.environ.get("OLLAMA_API_KEY", "ollama"),
         )
     if vendor == "lmstudio":
         return OpenAICompatibleProvider(
             vendor="lmstudio",
             model=model,
             base_url=os.environ.get("LMSTUDIO_BASE_URL", "http://127.0.0.1:1234/v1"),
-            api_key="lm-studio",
+            api_key=api_key or "lm-studio",
         )
     if vendor == "vllm":
         return OpenAICompatibleProvider(
             vendor="vllm",
             model=model,
             base_url=os.environ.get("VLLM_BASE_URL", "http://127.0.0.1:8000/v1"),
-            api_key=os.environ.get("VLLM_API_KEY", "EMPTY"),
+            api_key=api_key or os.environ.get("VLLM_API_KEY", "EMPTY"),
         )
     if vendor == "anthropic":
-        return AnthropicProvider(model=model)
+        return AnthropicProvider(model=model, api_key=api_key)
     if vendor == "gemini":
-        return GeminiProvider(model=model)
+        return GeminiProvider(model=model, api_key=api_key)
 
     raise ValueError(f"Unsupported provider vendor: {vendor!r}")
