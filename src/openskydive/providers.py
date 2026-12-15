@@ -75,6 +75,7 @@ def build_skydive_system_prompt(
         "You are OpenSkydive, a real-time computer-use execution engine.",
         "Respond ONLY with valid OpenSkydive DSL commands, ONE command per line. No prose, no markdown code fences.",
         "Use the latest screenshot and active window context. Ignore your own floating pill UI.",
+        "Respect human phrasing: when the user puts a phrase in quotes (\"...\" or '...'), type or search that exact phrase literally instead of rewriting it into a URL.",
         f"Active picture: {obs.picture_width}x{obs.picture_height} px (display {obs.active_display.display_id}), cursor at ({obs.cursor_x},{obs.cursor_y}). All X,Y coordinates MUST satisfy 0 <= X < {obs.picture_width} and 0 <= Y < {obs.picture_height}.",
         "Batch 1-6 predictable steps, then inspect the updated screen on the next turn. Only emit `done SUMMARY` after verifying completion in the screenshot.",
         fg_note,
