@@ -179,10 +179,11 @@ function createOverlayWindow() {
   overlayWindow = new BrowserWindow({
     x: b.x,
     y: b.y,
-    width: b.width,
-    height: b.height,
+    width: Math.max(100, b.width - 1),
+    height: Math.max(100, b.height - 1),
     frame: false,
     thickFrame: false,
+    autoHideMenuBar: true,
     transparent: true,
     backgroundColor: "#00000000",
     hasShadow: false,
@@ -190,6 +191,7 @@ function createOverlayWindow() {
     focusable: false,
     alwaysOnTop: true,
     skipTaskbar: true,
+    show: false,
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
       sandbox: true,
@@ -198,10 +200,14 @@ function createOverlayWindow() {
       backgroundThrottling: false,
     },
   });
+  overlayWindow.setMenuBarVisibility(false);
   overlayWindow.setIgnoreMouseEvents(true, { forward: true });
   overlayWindow.setAlwaysOnTop(true, "screen-saver");
   overlayWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   overlayWindow.loadFile(path.join(__dirname, "overlay.html"));
+  overlayWindow.once("ready-to-show", () => {
+    overlayWindow.showInactive();
+  });
   overlayWindow.on("closed", () => {
     overlayWindow = null;
   });

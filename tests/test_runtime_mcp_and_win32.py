@@ -284,6 +284,27 @@ class TestRuntimeMCPAndWin32(unittest.TestCase):
         self.assertIn("state", events)
         self.assertIn("run.started", events)
 
+    def test_win32_move_pointer_updates_agent_cursor_without_error(self) -> None:
+        if sys.platform != "win32":
+            self.skipTest("Windows only")
+        from unittest import mock
+        from openskydive.platform.win32 import Win32DesktopPlatform
+
+        plat = Win32DesktopPlatform(enable_live_overlay=False)
+        try:
+            with mock.patch.object(plat, "_emit_mouse_move_instant") as mock_move, mock.patch.object(
+                plat, "get_cursor_position", return_value=(100, 100)
+            ), mock.patch.object(plat, "mouse_button") as mock_btn:
+                plat.move_pointer(420, 310)
+                mock_move.assert_not_called()
+                self.assertEqual(plat._agent_cursor, (420, 310))
+                plat.click_pointer()
+                self.assertEqual(mock_move.call_args_list[0].args, (420, 310))
+                self.assertEqual(mock_move.call_args_list[-1].args, (100, 100))
+                self.assertEqual(mock_btn.call_count, 2)
+        finally:
+            plat.close()
+
 
 if __name__ == "__main__":
     unittest.main()

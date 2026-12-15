@@ -1159,7 +1159,7 @@ class Win32DesktopPlatform(DesktopPlatform):
     ) -> None:
         # Move ONLY the agent's independent cursor without hijacking the user's real cursor.
         self._agent_cursor = (int(desktop_x), int(desktop_y))
-        self.set_agent_cursor(int(desktop_x), int(desktop_y), visible=True)
+        self.set_agent_cursor(int(desktop_x), int(desktop_y), state="Working")
 
     def mouse_button(self, button: MouseButton, *, down: bool) -> None:
         flag_map = {
@@ -1194,7 +1194,7 @@ class Win32DesktopPlatform(DesktopPlatform):
             if moved:
                 self._emit_mouse_move_instant(tx, ty)
                 time.sleep(0.004)
-            for _ in range(count):
+            for i in range(count):
                 self.mouse_button(button, down=True)
                 time.sleep(0.008)
                 self.mouse_button(button, down=False)
