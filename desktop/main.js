@@ -261,6 +261,10 @@ function createTray() {
 }
 
 ipcMain.on("bridge:send", (_event, payload) => {
+  if (payload && payload.type === "run" && mainWindow && !mainWindow.isDestroyed()) {
+    // Yield keyboard focus to the target app behind the pill before sending hotkeys/text.
+    mainWindow.blur();
+  }
   sendToBridge(payload);
 });
 

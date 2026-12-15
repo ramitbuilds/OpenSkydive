@@ -779,7 +779,7 @@ def parse_dsl_line(raw_line: str, *, line_no: int | None = None) -> DSLCommand |
         raise DSLParseError("Invalid line break inside a single command", line=raw_line, line_no=line_no)
 
     stripped = raw_line.strip()
-    if not stripped or stripped.startswith("#") or stripped.startswith("//"):
+    if not stripped or stripped.startswith("#") or stripped.startswith("//") or stripped.startswith("```"):
         return None
     if stripped.startswith("```"):
         return None
