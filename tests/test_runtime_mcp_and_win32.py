@@ -250,38 +250,50 @@ class TestRuntimeMCPAndWin32(unittest.TestCase):
 
     def test_stdio_bridge_init_run_and_quit(self) -> None:
         import json
+        import os
         import subprocess
         import sys
+        import tempfile
         import time
+        from pathlib import Path
 
-        proc = subprocess.Popen(
-            [
-                sys.executable,
-                "-m",
-                "openskydive",
-                "bridge",
-                "--mock",
-                "--provider",
-                "demo:scripted",
-                "--db",
-                ":memory:",
-            ],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-        )
-        assert proc.stdin is not None
-        proc.stdin.write(json.dumps({"type": "init"}) + "\n")
-        proc.stdin.write(json.dumps({"type": "run", "text": "Draw a circle"}) + "\n")
-        proc.stdin.flush()
-        time.sleep(0.3)
-        proc.stdin.write(json.dumps({"type": "quit"}) + "\n")
-        proc.stdin.flush()
-        out, err = proc.communicate(timeout=10)
+        repo_src = str(Path(__file__).resolve().parents[1] / "src")
+        env = {**os.environ, "PYTHONPATH": repo_src}
+        with tempfile.TemporaryDirectory() as td:
+            proc = subprocess.Popen(
+                [
+                    sys.executable,
+                    "-m",
+                    "openskydive",
+                    "bridge",
+                    "--mock",
+                    "--provider",
+                    "demo:scripted",
+                    "--db",
+                    ":memory:",
+                ],
+                cwd=td,
+                env=env,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+            assert proc.stdin is not None
+            proc.stdin.write(json.dumps({"type": "init"}) + "\n")
+            proc.stdin.write(
+                json.dumps({"type": "config.save", "provider": "demo:scripted", "mode": "dry-run"}) + "\n"
+            )
+            proc.stdin.write(json.dumps({"type": "run", "text": "Draw a circle"}) + "\n")
+            proc.stdin.flush()
+            time.sleep(0.3)
+            proc.stdin.write(json.dumps({"type": "quit"}) + "\n")
+            proc.stdin.flush()
+            out, err = proc.communicate(timeout=10)
         self.assertEqual(proc.returncode, 0, msg=err)
         events = [json.loads(line)["type"] for line in out.splitlines() if line.strip()]
         self.assertIn("state", events)
+        self.assertIn("config.saved", events)
         self.assertIn("run.started", events)
 
     def test_win32_move_pointer_updates_agent_cursor_without_error(self) -> None:

@@ -203,7 +203,7 @@ class StdioBridge:
         self._provider_spec = provider
         self._provider = create_provider(provider, api_key=self._api_key)
         self._runtime.provider = self._provider
-        self._policy.set_mode(mode)
+        self._runtime.safety.set_mode(mode)
         self.emit(self._state_payload())
 
     def handle_message(self, msg: dict[str, Any]) -> bool:
