@@ -188,9 +188,14 @@ window.openskydive.onEvent((msg) => {
     applyState({ listening: Boolean(msg.listening) });
     if (msg.listening) {
       showResponse("Listening...", false);
+    } else if (msg.status && msg.status.startsWith("Loading")) {
+      showResponse(msg.status, false);
     }
-  } else if (msg.type === "voice.transcript") {
+  } else if (msg.type === "voice.interim") {
     promptInput.value = msg.text || "";
+    updateGoButton();
+  } else if (msg.type === "voice.transcript") {
+    promptInput.value = "";
     updateGoButton();
   }
 });

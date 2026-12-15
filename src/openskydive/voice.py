@@ -126,3 +126,98 @@ class WindowsVoiceRecognizer:
             except Exception:  # noqa: BLE001
                 pass
             self._proc = None
+
+
+class MoonshineVoiceRecognizer:
+    """Local streaming speech-to-text using Moonshine TINY_STREAMING (~40 MB, non-Whisper).
+
+    Runs fully offline on CPU. The model is downloaded once to the user cache on first use.
+    """
+
+    def __init__(
+        self,
+        *,
+        on_final: Callable[[str], None],
+        on_interim: Callable[[str], None] | None = None,
+        on_error: Callable[[str], None] | None = None,
+    ) -> None:
+        self._on_final = on_final
+        self._on_interim = on_interim
+        self._on_error = on_error
+        self._mic: Any = None
+        self._running = False
+        self._lock = threading.Lock()
+
+    @staticmethod
+    def is_available() -> bool:
+        try:
+            import moonshine_voice  # noqa: F401
+            import sounddevice  # noqa: F401
+        except ImportError:
+            return False
+        return True
+
+    @property
+    def is_running(self) -> bool:
+        return self._running
+
+    def _build(self) -> Any:
+        from moonshine_voice import MicTranscriber, ModelArch
+
+        mic = MicTranscriber().language("en").model_arch(ModelArch.TINY_STREAMING)
+        if self._on_interim is not None:
+            interim = self._on_interim
+            mic.on_text(lambda text: interim(text) if text else None)
+        mic.on_line(self._handle_line)
+        mic.on_error(self._handle_error)
+        mic.load()
+        return mic
+
+    def _handle_line(self, line: Any) -> None:
+        text = str(getattr(line, "text", "") or "").strip()
+        if text:
+            self._on_final(text)
+
+    def _handle_error(self, exc: BaseException) -> None:
+        if self._on_error:
+            self._on_error(f"Microphone error: {exc}")
+
+    def start(self) -> None:
+        with self._lock:
+            if self._running:
+                return
+            try:
+                if self._mic is None:
+                    self._mic = self._build()
+                self._mic.start()
+            except Exception as exc:  # noqa: BLE001
+                self._mic = None
+                if self._on_error:
+                    self._on_error(f"Could not start local voice input: {exc}")
+                return
+            self._running = True
+
+    def stop(self) -> None:
+        with self._lock:
+            self._running = False
+            if self._mic is not None:
+                try:
+                    self._mic.stop()
+                except Exception:  # noqa: BLE001
+                    pass
+
+
+def create_voice_recognizer(
+    *,
+    on_final: Callable[[str], None],
+    on_interim: Callable[[str], None] | None = None,
+    on_error: Callable[[str], None] | None = None,
+) -> MoonshineVoiceRecognizer | WindowsVoiceRecognizer:
+    """Prefer the local Moonshine model; fall back to Windows System.Speech."""
+    if MoonshineVoiceRecognizer.is_available():
+        return MoonshineVoiceRecognizer(
+            on_final=on_final, on_interim=on_interim, on_error=on_error
+        )
+    return WindowsVoiceRecognizer(
+        on_final=on_final, on_interim=on_interim, on_error=on_error
+    )

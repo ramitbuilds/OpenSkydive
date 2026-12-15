@@ -16,7 +16,7 @@ from openskydive.runtime import SkydiveSessionRuntime
 from openskydive.safety import HumanPriorityMonitor, SafetyPolicy
 from openskydive.store import SkydiveStore
 from openskydive.types import ExecutionMode, InterruptionScope
-from openskydive.voice import WindowsVoiceRecognizer
+from openskydive.voice import create_voice_recognizer
 
 
 class StdioBridge:
@@ -58,7 +58,7 @@ class StdioBridge:
             store=self._store,
             event_sink=self._on_runtime_event,
         )
-        self._voice = WindowsVoiceRecognizer(
+        self._voice = create_voice_recognizer(
             on_final=self._on_voice_transcript,
             on_interim=self._on_voice_interim,
             on_error=self._on_voice_status,
@@ -109,7 +109,14 @@ class StdioBridge:
         if not cleaned:
             return
         self.emit({"type": "voice.transcript", "text": cleaned})
+        # Push-to-talk: release the mic after one utterance so ambient speech can't trigger tasks.
+        # Stop on a separate thread; stopping from inside the recognizer's own callback can deadlock.
+        threading.Thread(target=self._stop_voice_after_utterance, daemon=True).start()
         self._start_goal(cleaned)
+
+    def _stop_voice_after_utterance(self) -> None:
+        self._voice.stop()
+        self.emit({"type": "voice.state", "listening": False, "status": "Idle"})
 
     def _on_voice_interim(self, text: str) -> None:
         cleaned = text.strip()
@@ -117,11 +124,28 @@ class StdioBridge:
             self.emit({"type": "voice.interim", "text": cleaned})
 
     def _on_voice_status(self, status: str) -> None:
+        self.emit({"type": "error", "message": status})
         self.emit(
             {
                 "type": "voice.state",
                 "listening": self._voice.is_running,
                 "status": status,
+            }
+        )
+
+    def _toggle_voice(self) -> None:
+        """Start/stop the mic off the stdin loop (first start downloads/loads the model)."""
+        if self._voice.is_running:
+            self._voice.stop()
+            self.emit({"type": "voice.state", "listening": False, "status": "Idle"})
+            return
+        self.emit({"type": "voice.state", "listening": False, "status": "Loading voice model..."})
+        self._voice.start()
+        self.emit(
+            {
+                "type": "voice.state",
+                "listening": self._voice.is_running,
+                "status": "Listening..." if self._voice.is_running else "Idle",
             }
         )
 
@@ -221,17 +245,7 @@ class StdioBridge:
             self.emit({"type": "run.stopped"})
             return True
         if mtype == "voice.toggle":
-            if self._voice.is_running:
-                self._voice.stop()
-            else:
-                self._voice.start()
-            self.emit(
-                {
-                    "type": "voice.state",
-                    "listening": self._voice.is_running,
-                    "status": "Listening..." if self._voice.is_running else "Idle",
-                }
-            )
+            threading.Thread(target=self._toggle_voice, name="OpenSkydive-VoiceToggle", daemon=True).start()
             return True
         if mtype == "config.save":
             try:

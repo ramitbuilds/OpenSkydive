@@ -296,6 +296,46 @@ class TestRuntimeMCPAndWin32(unittest.TestCase):
         self.assertIn("config.saved", events)
         self.assertIn("run.started", events)
 
+    def test_moonshine_recognizer_routes_lines_and_errors(self) -> None:
+        from types import SimpleNamespace
+        from unittest import mock
+
+        from openskydive.voice import MoonshineVoiceRecognizer
+
+        finals: list[str] = []
+        errors: list[str] = []
+
+        class FakeMic:
+            started = False
+            stopped = False
+
+            def start(self) -> None:
+                self.started = True
+
+            def stop(self) -> None:
+                self.stopped = True
+
+        fake = FakeMic()
+        rec = MoonshineVoiceRecognizer(on_final=finals.append, on_error=errors.append)
+        with mock.patch.object(rec, "_build", return_value=fake):
+            rec.start()
+            self.assertTrue(rec.is_running)
+            self.assertTrue(fake.started)
+            rec._handle_line(SimpleNamespace(text="  open chrome  "))
+            rec._handle_line(SimpleNamespace(text="   "))
+            rec._handle_error(RuntimeError("boom"))
+            rec.stop()
+        self.assertFalse(rec.is_running)
+        self.assertTrue(fake.stopped)
+        self.assertEqual(finals, ["open chrome"])
+        self.assertEqual(errors, ["Microphone error: boom"])
+
+        failing = MoonshineVoiceRecognizer(on_final=finals.append, on_error=errors.append)
+        with mock.patch.object(failing, "_build", side_effect=RuntimeError("no mic")):
+            failing.start()
+        self.assertFalse(failing.is_running)
+        self.assertIn("Could not start local voice input: no mic", errors)
+
     def test_win32_move_pointer_updates_agent_cursor_without_error(self) -> None:
         if sys.platform != "win32":
             self.skipTest("Windows only")

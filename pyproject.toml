@@ -35,6 +35,7 @@ Issues = "https://github.com/ramitbuilds/OpenSkydive/issues"
 
 [project.optional-dependencies]
 ui = ["pywebview>=5.0"]
+voice = ["moonshine-voice>=0.1.6", "sounddevice>=0.5"]
 vision = ["Pillow>=10.3.0"]
 ws = ["websockets>=12.0"]
 dev = ["pytest>=8.0.0", "jsonschema>=4.21.0"]
