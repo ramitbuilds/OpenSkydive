@@ -74,6 +74,8 @@ class DSLParseError(ValueError):
 def validate_color(token: str) -> str:
     """Validate color name, #RRGGBB, or #RRGGBBAA."""
     low = token.lower()
+    if low in ("none", "transparent", "clear"):
+        return "#00000000"
     if low in NAMED_COLORS:
         return low
     if HEX_COLOR_RE.match(token):
