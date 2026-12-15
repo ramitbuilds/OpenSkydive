@@ -19,7 +19,7 @@
           placeholder="Ask OpenSkydive to do something..."
           spellcheck="false"
         />
-        <button id="settingsBtn" type="button" title="Settings" aria-label="Settings">
+        <button id="settingsBtn" type="button" title="Models &amp; API Keys" aria-label="Models and Settings">
           <svg viewBox="0 0 24 24">
             <line x1="4" y1="7" x2="20" y2="7" />
             <circle cx="9" cy="7" r="2.2" fill="var(--surface-solid)" />
@@ -43,46 +43,65 @@
         </button>
       </form>
 
-      <section id="drawer">
+      <section id="drawer" hidden>
         <div id="responseRow">
-          <div id="statusText">Ready — type a request or click voice.</div>
-          <button id="clearBtn" type="button" title="Clear" aria-label="Clear">
+          <div id="statusText"></div>
+          <button id="clearBtn" type="button" title="Dismiss" aria-label="Dismiss">
             <svg viewBox="0 0 24 24">
               <path d="M18 6L6 18M6 6l12 12" />
             </svg>
           </button>
         </div>
         <footer>
-          <div class="meta-left">
+          <button id="modelChipBtn" type="button" class="model-chip" title="Switch Model">
             <span id="statusDot" class="dot"></span>
-            <span id="providerLabel">Connecting...</span>
-          </div>
-          <div id="modeLabel" class="meta-right">dry-run · Ready</div>
+            <span id="providerLabel">Select model</span>
+            <svg class="chevron" viewBox="0 0 24 24">
+              <path d="M6 9l6 6 6-6" />
+            </svg>
+          </button>
         </footer>
       </section>
 
       <section id="settingsPanel" hidden>
         <div class="settings-grid">
           <label>
-            <span>Provider &amp; Model</span>
-            <input id="cfgProvider" type="text" placeholder="nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b" />
+            <span>Model Preset</span>
+            <select id="cfgPreset">
+              <option value="nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b">NVIDIA · Nemotron 3.5 Super VL</option>
+              <option value="openai:gpt-4.1">OpenAI · GPT-4.1</option>
+              <option value="openai:gpt-4o">OpenAI · GPT-4o</option>
+              <option value="anthropic:claude-sonnet-4-20250514">Anthropic · Claude Sonnet 4</option>
+              <option value="gemini:gemini-2.5-flash">Google · Gemini 2.5 Flash</option>
+              <option value="openrouter:anthropic/claude-sonnet-4">OpenRouter · Claude Sonnet 4</option>
+              <option value="ollama:qwen2.5-vl:7b">Ollama · Local Vision (7B)</option>
+              <option value="custom">Custom model...</option>
+            </select>
           </label>
           <label>
-            <span>Safety Mode</span>
+            <span>Execution Mode</span>
             <select id="cfgMode">
-              <option value="dry-run">dry-run (plan only, no input)</option>
-              <option value="guide">guide (on-screen visual annotations)</option>
-              <option value="drive">drive (live mouse &amp; keyboard)</option>
+              <option value="drive">Live Control (mouse &amp; keyboard)</option>
+              <option value="guide">Visual Guide (on-screen only)</option>
+              <option value="dry-run">Dry Run (plan only)</option>
             </select>
           </label>
           <label class="full">
-            <span>API Key (saved to local .env)</span>
-            <input id="cfgKey" type="password" placeholder="Leave blank to keep existing key" />
+            <span>Model Spec (vendor:model)</span>
+            <input id="cfgProvider" type="text" placeholder="e.g. openai:gpt-4.1 or nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b" />
+          </label>
+          <label>
+            <span>API Key (saved to .env)</span>
+            <input id="cfgKey" type="password" placeholder="Paste API key (blank keeps existing)" />
+          </label>
+          <label>
+            <span>Custom Base URL (optional)</span>
+            <input id="cfgBaseUrl" type="text" placeholder="e.g. https://api.openai.com/v1" />
           </label>
         </div>
         <div class="settings-actions">
           <button id="cancelSettingsBtn" type="button">Cancel</button>
-          <button id="saveSettingsBtn" type="button" class="primary">Save &amp; Apply</button>
+          <button id="saveSettingsBtn" type="button" class="primary">Save &amp; Switch Model</button>
         </div>
       </section>
     </main>

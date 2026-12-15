@@ -147,6 +147,7 @@ class StdioBridge:
         provider = str(msg.get("provider") or self._provider_spec).strip()
         mode_raw = str(msg.get("mode") or self._policy.mode.value).strip()
         api_key = str(msg.get("api_key") or "").strip()
+        base_url = str(msg.get("base_url") or "").strip()
 
         mode = ExecutionMode(mode_raw)
         updates: dict[str, str] = {
@@ -159,9 +160,14 @@ class StdioBridge:
                 updates[env_var] = api_key
                 os.environ[env_var] = api_key
             self._api_key = api_key
+        if base_url:
+            vendor = provider.split(":", 1)[0].strip().lower()
+            base_var = f"{vendor.upper()}_BASE_URL"
+            updates[base_var] = base_url
+            os.environ[base_var] = base_url
 
         env_path = Path.cwd() / ".env"
-        save_dotenv_values(env_path, updates)
+        save_dotenv_values(updates, env_path)
         os.environ["OPENSKYDIVE_PROVIDER"] = provider
         os.environ["OPENSKYDIVE_MODE"] = mode.value
 

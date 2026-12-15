@@ -5,20 +5,23 @@ const goBtn = document.getElementById("goBtn");
 const stopBtn = document.getElementById("stopBtn");
 const settingsBtn = document.getElementById("settingsBtn");
 const clearBtn = document.getElementById("clearBtn");
+const drawer = document.getElementById("drawer");
 const statusText = document.getElementById("statusText");
 const statusDot = document.getElementById("statusDot");
 const providerLabel = document.getElementById("providerLabel");
-const modeLabel = document.getElementById("modeLabel");
+const modelChipBtn = document.getElementById("modelChipBtn");
 const settingsPanel = document.getElementById("settingsPanel");
+const cfgPreset = document.getElementById("cfgPreset");
 const cfgProvider = document.getElementById("cfgProvider");
 const cfgMode = document.getElementById("cfgMode");
 const cfgKey = document.getElementById("cfgKey");
+const cfgBaseUrl = document.getElementById("cfgBaseUrl");
 const saveSettingsBtn = document.getElementById("saveSettingsBtn");
 const cancelSettingsBtn = document.getElementById("cancelSettingsBtn");
 
 let currentState = {
-  provider: "demo:scripted",
-  mode: "dry-run",
+  provider: "",
+  mode: "drive",
   busy: false,
   listening: false,
 };
@@ -36,7 +39,7 @@ const ro = new ResizeObserver(() => {
 ro.observe(shell);
 
 function formatProvider(spec) {
-  if (!spec) return "Unconfigured";
+  if (!spec) return "Select model";
   const idx = spec.indexOf(":");
   if (idx === -1) return spec;
   const vendor = spec.slice(0, idx).toUpperCase();
@@ -50,26 +53,45 @@ function updateGoButton() {
   goBtn.classList.toggle("listening", Boolean(currentState.listening) && !hasText);
 }
 
+function showDrawer(text, isError = false) {
+  drawer.hidden = false;
+  statusDot.classList.toggle("error", isError);
+  if (text !== undefined) {
+    statusText.textContent = text;
+  }
+  syncWindowSize();
+}
+
+function syncPresetDropdown(spec) {
+  const match = Array.from(cfgPreset.options).some((opt) => opt.value === spec);
+  cfgPreset.value = match ? spec : "custom";
+}
+
 function applyState(state) {
   currentState = { ...currentState, ...state };
-  providerLabel.textContent = formatProvider(currentState.provider);
-  const statusWord = currentState.busy
-    ? "Working"
-    : currentState.listening
-      ? "Listening"
-      : "Ready";
-  modeLabel.textContent = `${currentState.mode} · ${statusWord}`;
-  statusDot.classList.toggle("busy", Boolean(currentState.busy || currentState.listening));
-  if (!cfgProvider.matches(":focus")) {
-    cfgProvider.value = currentState.provider || "";
+  if (currentState.provider) {
+    providerLabel.textContent = formatProvider(currentState.provider);
   }
-  if (!cfgMode.matches(":focus")) {
-    cfgMode.value = currentState.mode || "dry-run";
+  statusDot.classList.toggle("busy", Boolean(currentState.busy || currentState.listening));
+  if (!cfgProvider.matches(":focus") && currentState.provider) {
+    cfgProvider.value = currentState.provider;
+    syncPresetDropdown(currentState.provider);
+  }
+  if (!cfgMode.matches(":focus") && currentState.mode) {
+    cfgMode.value = currentState.mode;
   }
   updateGoButton();
 }
 
 promptInput.addEventListener("input", updateGoButton);
+
+cfgPreset.addEventListener("change", () => {
+  if (cfgPreset.value !== "custom") {
+    cfgProvider.value = cfgPreset.value;
+  } else {
+    cfgProvider.focus();
+  }
+});
 
 form.addEventListener("submit", (e) => {
   e.preventDefault();
@@ -78,8 +100,7 @@ form.addEventListener("submit", (e) => {
     window.openskydive.send({ type: "voice.toggle" });
     return;
   }
-  statusDot.classList.remove("error");
-  statusText.textContent = `Running: ${text}`;
+  showDrawer(`Running: ${text}`, false);
   window.openskydive.send({ type: "run", text });
   promptInput.value = "";
   updateGoButton();
@@ -87,18 +108,23 @@ form.addEventListener("submit", (e) => {
 
 stopBtn.addEventListener("click", () => {
   window.openskydive.send({ type: "stop" });
-  statusText.textContent = "Stopped.";
+  showDrawer("Stopped.", false);
 });
 
 clearBtn.addEventListener("click", () => {
+  drawer.hidden = true;
   statusDot.classList.remove("error");
-  statusText.textContent = "Ready — type a request or click voice.";
-});
-
-settingsBtn.addEventListener("click", () => {
-  settingsPanel.hidden = !settingsPanel.hidden;
+  statusText.textContent = "";
   syncWindowSize();
 });
+
+function toggleSettings() {
+  settingsPanel.hidden = !settingsPanel.hidden;
+  syncWindowSize();
+}
+
+settingsBtn.addEventListener("click", toggleSettings);
+modelChipBtn.addEventListener("click", toggleSettings);
 
 cancelSettingsBtn.addEventListener("click", () => {
   settingsPanel.hidden = true;
@@ -106,16 +132,18 @@ cancelSettingsBtn.addEventListener("click", () => {
 });
 
 saveSettingsBtn.addEventListener("click", () => {
+  const provider = cfgProvider.value.trim();
+  if (!provider) return;
   window.openskydive.send({
     type: "config.save",
-    provider: cfgProvider.value.trim(),
+    provider,
     mode: cfgMode.value,
     api_key: cfgKey.value.trim(),
+    base_url: cfgBaseUrl.value.trim(),
   });
   cfgKey.value = "";
   settingsPanel.hidden = true;
-  statusText.textContent = "Saved settings to .env.";
-  syncWindowSize();
+  showDrawer(`Switched to ${formatProvider(provider)}`, false);
 });
 
 window.addEventListener("keydown", (e) => {
@@ -125,6 +153,9 @@ window.addEventListener("keydown", (e) => {
       syncWindowSize();
     } else if (currentState.busy) {
       window.openskydive.send({ type: "stop" });
+    } else if (!drawer.hidden) {
+      drawer.hidden = true;
+      syncWindowSize();
     } else {
       window.openskydive.hide();
     }
@@ -137,29 +168,26 @@ window.openskydive.onEvent((msg) => {
     applyState(msg);
   } else if (msg.type === "run.started") {
     applyState({ busy: true });
-    statusDot.classList.remove("error");
-    statusText.textContent = `Thinking: ${msg.text || ""}`;
+    showDrawer(`Thinking: ${msg.text || ""}`, false);
   } else if (msg.type === "runtime.computer.commands") {
     const cmds = (msg.data && msg.data.cmds) || [];
     const line = cmds.length > 0 && cmds[0].line ? cmds[0].line : "";
     if (line) {
-      statusText.textContent = `Step: ${line}`;
+      showDrawer(`Step: ${line}`, false);
     }
   } else if (msg.type === "run.finished") {
     applyState({ busy: false });
-    statusDot.classList.remove("error");
-    statusText.textContent = msg.message || "Completed.";
+    showDrawer(msg.message || "Completed.", false);
   } else if (msg.type === "run.stopped") {
     applyState({ busy: false });
-    statusText.textContent = "Stopped by user.";
+    showDrawer("Stopped.", false);
   } else if (msg.type === "run.error" || msg.type === "error") {
     applyState({ busy: false });
-    statusDot.classList.add("error");
-    statusText.textContent = `Error: ${msg.message || "Unknown error"}`;
+    showDrawer(`Error: ${msg.message || "Unknown error"}`, true);
   } else if (msg.type === "voice.state") {
     applyState({ listening: Boolean(msg.listening) });
     if (msg.listening) {
-      statusText.textContent = "Listening...";
+      showDrawer("Listening...", false);
     }
   } else if (msg.type === "voice.transcript") {
     promptInput.value = msg.text || "";
@@ -171,7 +199,6 @@ window.openskydive.onUIAction((action) => {
   if (action === "focus-input") {
     promptInput.focus();
   } else if (action === "toggle-settings") {
-    settingsPanel.hidden = !settingsPanel.hidden;
-    syncWindowSize();
+    toggleSettings();
   }
 });

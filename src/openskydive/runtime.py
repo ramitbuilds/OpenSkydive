@@ -490,9 +490,10 @@ class SkydiveSessionRuntime:
                 live_foreground_window=live_fg,
             )
             if not fence_ok:
-                released = self.emergency_stop(InterruptionScope.DISPLAY_GENERATION_CHANGED)
-                turn_result.interrupted_scope = InterruptionScope.DISPLAY_GENERATION_CHANGED
-                turn_result.released_on_interrupt = released
+                if expected_display_gen != self.fence.display_generation:
+                    released = self.emergency_stop(InterruptionScope.DISPLAY_GENERATION_CHANGED)
+                    turn_result.interrupted_scope = InterruptionScope.DISPLAY_GENERATION_CHANGED
+                    turn_result.released_on_interrupt = released
                 receipt = CommandReceipt(
                     cmd_id=cmd_id,
                     ok=False,
