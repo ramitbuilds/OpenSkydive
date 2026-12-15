@@ -141,6 +141,20 @@ def _build_parser() -> argparse.ArgumentParser:
     p_srv.add_argument("--provider", type=str, default="demo:scripted")
     p_srv.add_argument("--mock", action="store_true")
 
+    # bridge (stdio JSON-lines for Electron desktop UI)
+    p_br = sub.add_parser("bridge", help="Run the stdio JSON-lines bridge for the Electron desktop UI.")
+    p_br.add_argument(
+        "--mode",
+        type=str,
+        choices=[m.value for m in ExecutionMode],
+        default=default_mode,
+    )
+    p_br.add_argument("--provider", type=str, default=default_provider)
+    p_br.add_argument("--api-key", type=str, default=None)
+    p_br.add_argument("--max-steps", type=int, default=8)
+    p_br.add_argument("--db", type=str, default="runs/openskydive.sqlite3")
+    p_br.add_argument("--mock", action="store_true")
+
     return parser
 
 
@@ -431,6 +445,18 @@ def main(argv: list[str] | None = None) -> int:
 
         asyncio.run(serve_websocket(_make_rt, host=args.host, port=args.port))
         return 0
+    if args.subcommand == "bridge":
+        from openskydive.bridge import StdioBridge
+
+        bridge = StdioBridge(
+            provider_spec=args.provider,
+            api_key=args.api_key,
+            initial_mode=ExecutionMode(args.mode),
+            max_steps=args.max_steps,
+            db_path=args.db,
+            use_mock=args.mock,
+        )
+        return int(bridge.serve_forever())
 
     return 2
 

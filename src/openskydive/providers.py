@@ -554,3 +554,19 @@ def create_provider(spec: str, *, api_key: str | None = None) -> ModelProvider:
         return GeminiProvider(model=model, api_key=api_key)
 
     raise ValueError(f"Unsupported provider vendor: {vendor!r}")
+
+
+_VENDOR_ENV_VARS: dict[str, str] = {
+    "openai": "OPENAI_API_KEY",
+    "openrouter": "OPENROUTER_API_KEY",
+    "nvidia": "NVIDIA_API_KEY",
+    "anthropic": "ANTHROPIC_API_KEY",
+    "gemini": "GEMINI_API_KEY",
+    "vllm": "VLLM_API_KEY",
+}
+
+
+def infer_env_var_for_provider(spec: str) -> str | None:
+    """Return the primary API key environment variable name for a `vendor:model` spec."""
+    vendor = spec.split(":", 1)[0].strip().lower()
+    return _VENDOR_ENV_VARS.get(vendor)

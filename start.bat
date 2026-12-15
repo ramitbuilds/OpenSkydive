@@ -30,13 +30,23 @@ if "%PY_EXE%"=="" (
 )
 
 set "PYTHONPATH=%~dp0src;%PYTHONPATH%"
+set "OPENSKYDIVE_PYTHON=%PY_EXE%"
+set "ELECTRON_EXE=%~dp0desktop\node_modules\electron\dist\electron.exe"
+
 echo Using Python: %PY_EXE%
-echo Starting OpenSkydive...
-"%PY_EXE%" -m openskydive app > "runs\startup.log" 2>&1
+if exist "%ELECTRON_EXE%" (
+    echo Starting OpenSkydive Electron UI...
+    "%ELECTRON_EXE%" "%~dp0desktop" > "runs\startup.log" 2>&1
+) else (
+    echo Electron not found in desktop\node_modules; starting Python fallback UI...
+    "%PY_EXE%" -m openskydive app > "runs\startup.log" 2>&1
+)
+
 if errorlevel 1 (
     echo.
     echo [OpenSkydive] Exited with an error. Details:
     type "runs\startup.log"
     echo.
     pause
+    exit /b 1
 )

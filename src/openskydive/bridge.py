@@ -1,0 +1,233 @@
+"""Persistent stdio JSON-lines bridge for the OpenSkydive Electron desktop UI."""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+import threading
+from pathlib import Path
+from typing import Any
+
+from openskydive.config import load_dotenv, save_dotenv_values
+from openskydive.platform import create_platform
+from openskydive.providers import create_provider, infer_env_var_for_provider
+from openskydive.runtime import SkydiveSessionRuntime
+from openskydive.safety import HumanPriorityMonitor, SafetyPolicy
+from openskydive.store import SkydiveStore
+from openskydive.types import ExecutionMode, InterruptionScope
+from openskydive.voice import WindowsVoiceRecognizer
+
+
+class StdioBridge:
+    """Bidirectional JSON-lines bridge between Electron (`main.js`) and `SkydiveSessionRuntime`."""
+
+    def __init__(
+        self,
+        *,
+        provider_spec: str,
+        api_key: str | None = None,
+        initial_mode: ExecutionMode = ExecutionMode.DRY_RUN,
+        max_steps: int = 8,
+        db_path: str = "runs/openskydive.sqlite3",
+        use_mock: bool = False,
+    ) -> None:
+        self._write_lock = threading.Lock()
+        self._run_lock = threading.Lock()
+        self._provider_spec = provider_spec
+        self._api_key = api_key
+        self._mode = initial_mode
+        self._max_steps = max_steps
+        self._db_path = db_path
+        self._use_mock = use_mock
+
+        self._policy = SafetyPolicy(mode=initial_mode)
+        self._monitor = HumanPriorityMonitor.from_policy(self._policy)
+        self._platform = create_platform(
+            use_mock=use_mock,
+            human_monitor=self._monitor,
+            enable_input_hooks=(initial_mode == ExecutionMode.DRIVE) and not use_mock,
+            enable_live_overlay=(initial_mode != ExecutionMode.DRY_RUN) and not use_mock,
+        )
+        self._provider = create_provider(provider_spec, api_key=api_key)
+        self._store = SkydiveStore(db_path)
+        self._runtime = SkydiveSessionRuntime(
+            platform=self._platform,
+            provider=self._provider,
+            policy=self._policy,
+            store=self._store,
+            event_sink=self._on_runtime_event,
+        )
+        self._voice = WindowsVoiceRecognizer(
+            on_final=self._on_voice_transcript,
+            on_interim=self._on_voice_interim,
+            on_error=self._on_voice_status,
+        )
+        self._busy = False
+        self._worker: threading.Thread | None = None
+
+    def emit(self, payload: dict[str, Any]) -> None:
+        line = json.dumps(payload, ensure_ascii=False)
+        with self._write_lock:
+            sys.stdout.write(line + "\n")
+            sys.stdout.flush()
+
+    def _on_runtime_event(self, env: Any) -> None:
+        self.emit({"type": f"runtime.{env.type}", "data": env.data})
+
+    def _on_voice_transcript(self, text: str) -> None:
+        cleaned = text.strip()
+        if not cleaned:
+            return
+        self.emit({"type": "voice.transcript", "text": cleaned})
+        self._start_goal(cleaned)
+
+    def _on_voice_interim(self, text: str) -> None:
+        cleaned = text.strip()
+        if cleaned:
+            self.emit({"type": "voice.interim", "text": cleaned})
+
+    def _on_voice_status(self, status: str) -> None:
+        self.emit(
+            {
+                "type": "voice.state",
+                "listening": self._voice.is_running,
+                "status": status,
+            }
+        )
+
+    def _state_payload(self) -> dict[str, Any]:
+        env_var = infer_env_var_for_provider(self._provider_spec)
+        has_key = bool(self._api_key or (env_var and os.environ.get(env_var)))
+        return {
+            "type": "state",
+            "provider": self._provider_spec,
+            "mode": self._policy.mode.value,
+            "max_steps": self._max_steps,
+            "api_key_set": has_key,
+            "busy": self._busy,
+            "listening": self._voice.is_running,
+            "displays": [d.to_dict() for d in self._platform.list_displays()],
+        }
+
+    def _start_goal(self, text: str) -> None:
+        prompt = text.strip()
+        if not prompt:
+            return
+        with self._run_lock:
+            if self._busy:
+                self.emit({"type": "error", "message": "A task is already running."})
+                return
+            self._busy = True
+        self.emit({"type": "run.started", "text": prompt})
+
+        def _worker() -> None:
+            try:
+                result = self._runtime.execute_goal(prompt, max_steps=self._max_steps)
+                self.emit(
+                    {
+                        "type": "run.finished",
+                        "run_id": result.run_id,
+                        "completed": result.completed,
+                        "message": result.summary or ("Completed." if result.completed else "Stopped."),
+                        "turns": len(result.turns),
+                    }
+                )
+            except Exception as exc:
+                self.emit({"type": "run.error", "message": str(exc)})
+            finally:
+                with self._run_lock:
+                    self._busy = False
+                self.emit(self._state_payload())
+
+        self._worker = threading.Thread(target=_worker, daemon=True)
+        self._worker.start()
+
+    def _save_config(self, msg: dict[str, Any]) -> None:
+        provider = str(msg.get("provider") or self._provider_spec).strip()
+        mode_raw = str(msg.get("mode") or self._policy.mode.value).strip()
+        api_key = str(msg.get("api_key") or "").strip()
+
+        mode = ExecutionMode(mode_raw)
+        updates: dict[str, str] = {
+            "OPENSKYDIVE_PROVIDER": provider,
+            "OPENSKYDIVE_MODE": mode.value,
+        }
+        if api_key:
+            env_var = infer_env_var_for_provider(provider)
+            if env_var:
+                updates[env_var] = api_key
+                os.environ[env_var] = api_key
+            self._api_key = api_key
+
+        env_path = Path.cwd() / ".env"
+        save_dotenv_values(env_path, updates)
+        os.environ["OPENSKYDIVE_PROVIDER"] = provider
+        os.environ["OPENSKYDIVE_MODE"] = mode.value
+
+        self._provider_spec = provider
+        self._provider = create_provider(provider, api_key=self._api_key)
+        self._runtime.provider = self._provider
+        self._policy.set_mode(mode)
+        self.emit(self._state_payload())
+
+    def handle_message(self, msg: dict[str, Any]) -> bool:
+        mtype = str(msg.get("type", "")).strip()
+        if mtype == "quit":
+            return False
+        if mtype == "init":
+            self.emit(self._state_payload())
+            return True
+        if mtype == "run":
+            self._start_goal(str(msg.get("text", "")))
+            return True
+        if mtype == "stop":
+            self._runtime.emergency_stop(InterruptionScope.LAUNCHER_STEERING)
+            self.emit({"type": "run.stopped"})
+            return True
+        if mtype == "voice.toggle":
+            if self._voice.is_running:
+                self._voice.stop()
+            else:
+                self._voice.start()
+            self.emit(
+                {
+                    "type": "voice.state",
+                    "listening": self._voice.is_running,
+                    "status": "Listening..." if self._voice.is_running else "Idle",
+                }
+            )
+            return True
+        if mtype == "config.save":
+            try:
+                self._save_config(msg)
+                self.emit({"type": "config.saved", "ok": True})
+            except Exception as exc:
+                self.emit({"type": "error", "message": str(exc)})
+            return True
+        self.emit({"type": "error", "message": f"Unknown bridge command: {mtype}"})
+        return True
+
+    def serve_forever(self) -> int:
+        load_dotenv()
+        self.emit(self._state_payload())
+        try:
+            for raw in sys.stdin:
+                line = raw.strip()
+                if not line:
+                    continue
+                try:
+                    msg = json.loads(line)
+                except json.JSONDecodeError as exc:
+                    self.emit({"type": "error", "message": f"Invalid JSON: {exc}"})
+                    continue
+                if not isinstance(msg, dict):
+                    self.emit({"type": "error", "message": "Expected JSON object"})
+                    continue
+                if not self.handle_message(msg):
+                    break
+            return 0
+        finally:
+            self._voice.stop()
+            self._store.close()
+            self._platform.close()

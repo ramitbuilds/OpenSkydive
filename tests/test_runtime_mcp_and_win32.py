@@ -248,6 +248,42 @@ class TestRuntimeMCPAndWin32(unittest.TestCase):
         self.assertTrue(captured.get("ran"))
         self.assertIn("falling back to Tk glass overlay", stderr_buf.getvalue())
 
+    def test_stdio_bridge_init_run_and_quit(self) -> None:
+        import json
+        import subprocess
+        import sys
+        import time
+
+        proc = subprocess.Popen(
+            [
+                sys.executable,
+                "-m",
+                "openskydive",
+                "bridge",
+                "--mock",
+                "--provider",
+                "demo:scripted",
+                "--db",
+                ":memory:",
+            ],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        assert proc.stdin is not None
+        proc.stdin.write(json.dumps({"type": "init"}) + "\n")
+        proc.stdin.write(json.dumps({"type": "run", "text": "Draw a circle"}) + "\n")
+        proc.stdin.flush()
+        time.sleep(0.3)
+        proc.stdin.write(json.dumps({"type": "quit"}) + "\n")
+        proc.stdin.flush()
+        out, err = proc.communicate(timeout=10)
+        self.assertEqual(proc.returncode, 0, msg=err)
+        events = [json.loads(line)["type"] for line in out.splitlines() if line.strip()]
+        self.assertIn("state", events)
+        self.assertIn("run.started", events)
+
 
 if __name__ == "__main__":
     unittest.main()
