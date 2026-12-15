@@ -10,6 +10,7 @@ Coordinates:
 
 from __future__ import annotations
 
+import threading
 import time
 import uuid
 from collections.abc import Callable
@@ -119,6 +120,10 @@ class SkydiveSessionRuntime:
         self.run_id = f"run_{uuid.uuid4().hex[:16]}"
         self._cmd_counter = 0
         self._peek_display_id: int | None = None
+        # Per-run cancellation: each run owns an Event, so a stopped (zombie) worker can never be
+        # "un-cancelled" by a newer run that starts while the old one is still unwinding.
+        self._tls = threading.local()
+        self._current_cancel = threading.Event()
         self.store.start_session(
             self.run_id,
             mode=self.safety.mode.value,
@@ -163,6 +168,31 @@ class SkydiveSessionRuntime:
             },
         )
         return obs
+
+    def new_cancel_event(self) -> threading.Event:
+        """Create the cancellation token for a new run; `request_cancel()` targets the latest one."""
+        ev = threading.Event()
+        self._current_cancel = ev
+        return ev
+
+    def bind_cancel(self, ev: threading.Event) -> None:
+        """Bind a run's cancellation token to the calling (worker) thread."""
+        self._tls.cancel = ev
+
+    def request_cancel(self) -> None:
+        """Signal the active run to stop before its next command; safe from any thread."""
+        self._current_cancel.set()
+
+    def is_cancelled(self) -> bool:
+        ev = getattr(self._tls, "cancel", None)
+        return ev is not None and ev.is_set()
+
+    def _interruptible_sleep(self, seconds: float) -> None:
+        ev = getattr(self._tls, "cancel", None)
+        if ev is None:
+            time.sleep(seconds)
+        else:
+            ev.wait(seconds)
 
     def emergency_stop(self, scope: InterruptionScope = InterruptionScope.ESCAPE_DOUBLE_TAP) -> list[str]:
         """Immediately halt execution, release all OS + tracked holds, and emit NACK."""
@@ -272,30 +302,39 @@ class SkydiveSessionRuntime:
         if recent_steps:
             stream_kwargs["recent_steps"] = recent_steps
 
-        for delta in self.provider.stream_plan(**stream_kwargs):
-            now_perf = time.perf_counter()
-            if first_token_ms is None:
-                first_token_ms = (now_perf - inf_start) * 1000.0
-
-            ready_cmds = feed.push_delta(delta)
-            if ready_cmds:
-                line_ms = (now_perf - inf_start) * 1000.0
-                for c in ready_cmds:
-                    raw_assistant_lines.append(c.to_dsl())
-                cont = self._execute_batch(
-                    ready_cmds,
-                    obs=obs,
-                    expected_display_gen=expected_gen,
-                    observe_ms=observe_ms,
-                    first_token_ms=first_token_ms,
-                    line_ready_ms=line_ms,
-                    turn_result=res,
-                )
-                observe_ms = 0.0  # Attribute observation cost to the first batch
-                if not cont:
+        stream = self.provider.stream_plan(**stream_kwargs)
+        try:
+            for delta in stream:
+                if self.is_cancelled():
+                    res.interrupted_scope = InterruptionScope.LAUNCHER_STEERING
                     break
+                now_perf = time.perf_counter()
+                if first_token_ms is None:
+                    first_token_ms = (now_perf - inf_start) * 1000.0
 
-        if res.interrupted_scope is None:
+                ready_cmds = feed.push_delta(delta)
+                if ready_cmds:
+                    line_ms = (now_perf - inf_start) * 1000.0
+                    for c in ready_cmds:
+                        raw_assistant_lines.append(c.to_dsl())
+                    cont = self._execute_batch(
+                        ready_cmds,
+                        obs=obs,
+                        expected_display_gen=expected_gen,
+                        observe_ms=observe_ms,
+                        first_token_ms=first_token_ms,
+                        line_ready_ms=line_ms,
+                        turn_result=res,
+                    )
+                    observe_ms = 0.0  # Attribute observation cost to the first batch
+                    if not cont:
+                        break
+        finally:
+            close = getattr(stream, "close", None)
+            if callable(close):
+                close()  # Drops the HTTP stream immediately on stop/interrupt.
+
+        if res.interrupted_scope is None and not self.is_cancelled():
             tail_cmds = feed.finish()
             if tail_cmds:
                 line_ms = (time.perf_counter() - inf_start) * 1000.0
@@ -344,6 +383,15 @@ class SkydiveSessionRuntime:
         sig_counts: dict[tuple[str, ...], int] = {}
 
         for step_idx in range(1, max(1, max_steps) + 1):
+            if self.is_cancelled():
+                return GoalResult(
+                    run_id=self.run_id,
+                    goal=goal,
+                    completed=False,
+                    summary="Stopped by user",
+                    turns=turns,
+                    interrupted_scope=InterruptionScope.LAUNCHER_STEERING,
+                )
             turn = self.execute_prompt(
                 goal,
                 max_width=max_width,
@@ -418,7 +466,7 @@ class SkydiveSessionRuntime:
                 history.append(f"step {step_idx}: {c.to_dsl()} -> {'ok' if r.ok else r.error}")
 
             if step_idx < max_steps and step_delay_sec > 0:
-                time.sleep(step_delay_sec)
+                self._interruptible_sleep(step_delay_sec)
 
         return GoalResult(
             run_id=self.run_id,
@@ -462,6 +510,10 @@ class SkydiveSessionRuntime:
     ) -> bool:
         """Execute commands sequentially. Returns False if interrupted or aborted."""
         for idx, cmd in enumerate(commands):
+            if self.is_cancelled():
+                # Stop pressed: never dispatch another command from this run.
+                turn_result.interrupted_scope = InterruptionScope.LAUNCHER_STEERING
+                return False
             cmd_id = self._next_cmd_id()
             turn_result.commands.append(cmd)
             self._emit(
@@ -596,6 +648,9 @@ class SkydiveSessionRuntime:
                     return False
 
             # 4. Dispatch to Platform (or simulate in dry-run)
+            if self.is_cancelled():
+                turn_result.interrupted_scope = InterruptionScope.LAUNCHER_STEERING
+                return False
             d_start = time.perf_counter()
             receipt = self._dispatch_single(cmd_id, cmd, obs)
             dispatch_ms = (time.perf_counter() - d_start) * 1000.0
@@ -710,7 +765,7 @@ class SkydiveSessionRuntime:
                         time.sleep(min(rem, 60.0))
                 else:
                     if cmd.seconds > 0:
-                        time.sleep(cmd.seconds)
+                        self._interruptible_sleep(cmd.seconds)
                 return CommandReceipt(
                     cmd_id=cmd_id,
                     ok=True,

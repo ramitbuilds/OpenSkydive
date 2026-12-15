@@ -34,6 +34,9 @@ class StdioBridge:
     ) -> None:
         self._write_lock = threading.Lock()
         self._run_lock = threading.Lock()
+        self._active_cancel = threading.Event()
+        self._agent_x: int = 640
+        self._agent_y: int = 360
         self._provider_spec = provider_spec
         self._api_key = api_key
         self._mode = initial_mode
@@ -62,11 +65,12 @@ class StdioBridge:
             on_final=self._on_voice_transcript,
             on_interim=self._on_voice_interim,
             on_error=self._on_voice_status,
+            on_progress=self._on_voice_progress,
         )
+        self._voice_toggle_lock = threading.Lock()
+        self._voice_loading = False
         self._busy = False
         self._worker: threading.Thread | None = None
-        self._agent_x: int = 640
-        self._agent_y: int = 360
 
     def emit(self, payload: dict[str, Any]) -> None:
         line = json.dumps(payload, ensure_ascii=False)
@@ -75,6 +79,11 @@ class StdioBridge:
             sys.stdout.flush()
 
     def _on_runtime_event(self, env: Any) -> None:
+        if self._active_cancel.is_set() and env.type in (
+            "computer.commands",
+            "computer.command.results",
+        ):
+            return
         if env.type == "computer.command.results":
             for r in env.data.get("results") or []:
                 details = r.get("details") or {}
@@ -123,6 +132,9 @@ class StdioBridge:
         if cleaned:
             self.emit({"type": "voice.interim", "text": cleaned})
 
+    def _on_voice_progress(self, status: str) -> None:
+        self.emit({"type": "voice.state", "listening": False, "status": status})
+
     def _on_voice_status(self, status: str) -> None:
         self.emit({"type": "error", "message": status})
         self.emit(
@@ -134,20 +146,27 @@ class StdioBridge:
         )
 
     def _toggle_voice(self) -> None:
-        """Start/stop the mic off the stdin loop (first start downloads/loads the model)."""
-        if self._voice.is_running:
-            self._voice.stop()
-            self.emit({"type": "voice.state", "listening": False, "status": "Idle"})
+        """Start/stop the mic off the stdin loop without duplicate concurrent loads."""
+        if self._voice_loading:
             return
-        self.emit({"type": "voice.state", "listening": False, "status": "Loading voice model..."})
-        self._voice.start()
-        self.emit(
-            {
-                "type": "voice.state",
-                "listening": self._voice.is_running,
-                "status": "Listening..." if self._voice.is_running else "Idle",
-            }
-        )
+        with self._voice_toggle_lock:
+            if self._voice.is_running:
+                self._voice.stop()
+                self.emit({"type": "voice.state", "listening": False, "status": "Idle"})
+                return
+            self._voice_loading = True
+            try:
+                self.emit({"type": "voice.state", "listening": False, "status": "Loading voice model..."})
+                self._voice.start()
+            finally:
+                self._voice_loading = False
+            self.emit(
+                {
+                    "type": "voice.state",
+                    "listening": self._voice.is_running,
+                    "status": "Listening..." if self._voice.is_running else "Idle",
+                }
+            )
 
     def _state_payload(self) -> dict[str, Any]:
         env_var = infer_env_var_for_provider(self._provider_spec)
@@ -172,26 +191,33 @@ class StdioBridge:
                 self.emit({"type": "error", "message": "A task is already running."})
                 return
             self._busy = True
+            cancel_ev = self._runtime.new_cancel_event()
+            self._active_cancel = cancel_ev
         self.emit({"type": "run.started", "text": prompt})
 
         def _worker() -> None:
+            self._runtime.bind_cancel(cancel_ev)
             try:
                 result = self._runtime.execute_goal(prompt, max_steps=self._max_steps)
-                self.emit(
-                    {
-                        "type": "run.finished",
-                        "run_id": result.run_id,
-                        "completed": result.completed,
-                        "message": result.summary or ("Completed." if result.completed else "Stopped."),
-                        "turns": len(result.turns),
-                    }
-                )
+                if not cancel_ev.is_set():
+                    self.emit(
+                        {
+                            "type": "run.finished",
+                            "run_id": result.run_id,
+                            "completed": result.completed,
+                            "message": result.summary or ("Completed." if result.completed else "Stopped."),
+                            "turns": len(result.turns),
+                        }
+                    )
             except Exception as exc:
-                self.emit({"type": "run.error", "message": str(exc)})
+                if not cancel_ev.is_set():
+                    self.emit({"type": "run.error", "message": str(exc)})
             finally:
                 with self._run_lock:
-                    self._busy = False
-                self.emit(self._state_payload())
+                    if self._active_cancel is cancel_ev:
+                        self._busy = False
+                if not cancel_ev.is_set():
+                    self.emit(self._state_payload())
 
         self._worker = threading.Thread(target=_worker, daemon=True)
         self._worker.start()
@@ -241,8 +267,21 @@ class StdioBridge:
             self._start_goal(str(msg.get("text", "")))
             return True
         if mtype == "stop":
+            self._runtime.request_cancel()
             self._runtime.emergency_stop(InterruptionScope.LAUNCHER_STEERING)
+            with self._run_lock:
+                self._busy = False
+            self.emit(
+                {
+                    "type": "agent.cursor",
+                    "x": self._agent_x,
+                    "y": self._agent_y,
+                    "click": False,
+                    "visible": False,
+                }
+            )
             self.emit({"type": "run.stopped"})
+            self.emit(self._state_payload())
             return True
         if mtype == "voice.toggle":
             threading.Thread(target=self._toggle_voice, name="OpenSkydive-VoiceToggle", daemon=True).start()
@@ -280,6 +319,7 @@ class StdioBridge:
             self._voice.stop()
             if self._worker is not None and self._worker.is_alive():
                 try:
+                    self._runtime.request_cancel()
                     self._runtime.emergency_stop(InterruptionScope.LAUNCHER_STEERING)
                 except Exception:
                     pass

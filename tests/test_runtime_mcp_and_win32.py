@@ -336,6 +336,60 @@ class TestRuntimeMCPAndWin32(unittest.TestCase):
         self.assertFalse(failing.is_running)
         self.assertIn("Could not start local voice input: no mic", errors)
 
+    def test_stop_cancels_inflight_goal_immediately_without_late_actions(self) -> None:
+        import threading
+        import time
+        from openskydive.platform.mock import MockDesktopPlatform
+        from openskydive.providers import ModelProvider
+        from openskydive.runtime import SkydiveSessionRuntime
+        from openskydive.safety import SafetyPolicy
+        from openskydive.types import ExecutionMode, InterruptionScope
+
+        dispatched_after_cancel: list[str] = []
+
+        class SlowProvider(ModelProvider):
+            @property
+            def spec(self) -> str:
+                return "demo:slow"
+
+            def stream_plan(self, **kwargs: object):  # type: ignore[override]
+                yield "wait 5.0\n"
+                yield "click 120,120\n"
+                yield "done finished\n"
+
+        plat = MockDesktopPlatform()
+        rt = SkydiveSessionRuntime(
+            platform=plat,
+            provider=SlowProvider(),
+            policy=SafetyPolicy(mode=ExecutionMode.DRIVE),
+        )
+        ev = rt.new_cancel_event()
+        results: list[object] = []
+
+        def worker() -> None:
+            rt.bind_cancel(ev)
+            res = rt.execute_goal("slow click", max_steps=3)
+            results.append(res)
+
+        t0 = time.perf_counter()
+        th = threading.Thread(target=worker)
+        th.start()
+        time.sleep(0.15)
+        rt.request_cancel()
+        rt.emergency_stop(InterruptionScope.LAUNCHER_STEERING)
+        th.join(timeout=1.5)
+        elapsed = time.perf_counter() - t0
+
+        self.assertFalse(th.is_alive(), "Worker should exit immediately on request_cancel()")
+        self.assertLess(elapsed, 1.5, "5s wait must be interrupted immediately by cancel event")
+        for turn in results[0].turns:  # type: ignore[attr-defined]
+            for c, r in zip(turn.commands, turn.receipts):
+                if c.to_dsl().startswith("click") and r.ok:
+                    dispatched_after_cancel.append(c.to_dsl())
+        self.assertEqual(dispatched_after_cancel, [])
+        rt.store.close()
+        plat.close()
+
     def test_win32_move_pointer_updates_agent_cursor_without_error(self) -> None:
         if sys.platform != "win32":
             self.skipTest("Windows only")

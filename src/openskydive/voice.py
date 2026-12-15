@@ -129,10 +129,29 @@ class WindowsVoiceRecognizer:
 
 
 class MoonshineVoiceRecognizer:
-    """Local streaming speech-to-text using Moonshine TINY_STREAMING (~40 MB, non-Whisper).
+    """Local streaming speech-to-text using Moonshine SMALL_STREAMING (non-Whisper).
 
-    Runs fully offline on CPU. The model is downloaded once to the user cache on first use.
+    Runs fully offline on CPU with live partial + final utterance streaming and keyterm biasing.
     """
+
+    _DEFAULT_KEYTERMS: tuple[str, ...] = (
+        "Chrome",
+        "Google",
+        "GitHub",
+        "YouTube",
+        "OpenSkydive",
+        "Edge",
+        "VS Code",
+        "Spotify",
+        "Settings",
+        "Terminal",
+        "Notepad",
+        "Calculator",
+        "Explorer",
+        "Downloads",
+        "Documents",
+        "Desktop",
+    )
 
     def __init__(
         self,
@@ -140,19 +159,25 @@ class MoonshineVoiceRecognizer:
         on_final: Callable[[str], None],
         on_interim: Callable[[str], None] | None = None,
         on_error: Callable[[str], None] | None = None,
+        on_progress: Callable[[str], None] | None = None,
     ) -> None:
         self._on_final = on_final
         self._on_interim = on_interim
         self._on_error = on_error
+        self._on_progress = on_progress
         self._mic: Any = None
         self._running = False
         self._lock = threading.Lock()
+        self._last_pct = -1
 
     @staticmethod
     def is_available() -> bool:
         try:
-            import moonshine_voice  # noqa: F401
+            # Import MicTranscriber + sounddevice + numpy eagerly on the main thread
+            # before stdin blocking begins, avoiding the Windows CRT/loader pipe stall.
+            import numpy  # noqa: F401
             import sounddevice  # noqa: F401
+            from moonshine_voice import MicTranscriber, ModelArch  # noqa: F401
         except ImportError:
             return False
         return True
@@ -161,16 +186,48 @@ class MoonshineVoiceRecognizer:
     def is_running(self) -> bool:
         return self._running
 
-    def _build(self) -> Any:
-        from moonshine_voice import MicTranscriber, ModelArch
+    def _resolve_arch(self) -> Any:
+        import os
+        from moonshine_voice import ModelArch
 
-        mic = MicTranscriber().language("en").model_arch(ModelArch.TINY_STREAMING)
+        choice = os.environ.get("OPENSKYDIVE_VOICE_MODEL", "small").strip().lower()
+        if choice == "tiny":
+            return ModelArch.TINY_STREAMING
+        if choice == "medium":
+            return ModelArch.MEDIUM_STREAMING
+        return ModelArch.SMALL_STREAMING
+
+    def _report_progress(self, fraction: float, filename: str = "") -> None:
+        if self._on_progress is None:
+            return
+        pct = max(0, min(100, int(round(float(fraction) * 100))))
+        if pct != self._last_pct and (pct % 5 == 0 or pct in (1, 100)):
+            self._last_pct = pct
+            label = f" ({filename})" if filename else ""
+            self._on_progress(f"Downloading voice model{label}... {pct}%")
+
+    def _build(self) -> Any:
+        from moonshine_voice import MicTranscriber
+
+        arch = self._resolve_arch()
+        mic = (
+            MicTranscriber()
+            .language("en")
+            .model_arch(arch)
+            .update_interval(0.25)
+            .on_progress(self._report_progress)
+        )
         if self._on_interim is not None:
             interim = self._on_interim
             mic.on_text(lambda text: interim(text) if text else None)
         mic.on_line(self._handle_line)
         mic.on_error(self._handle_error)
+        self._last_pct = -1
         mic.load()
+        try:
+            mic.set_keyterms(list(self._DEFAULT_KEYTERMS))
+        except Exception:  # noqa: BLE001
+            pass
         return mic
 
     def _handle_line(self, line: Any) -> None:
@@ -212,11 +269,15 @@ def create_voice_recognizer(
     on_final: Callable[[str], None],
     on_interim: Callable[[str], None] | None = None,
     on_error: Callable[[str], None] | None = None,
+    on_progress: Callable[[str], None] | None = None,
 ) -> MoonshineVoiceRecognizer | WindowsVoiceRecognizer:
     """Prefer the local Moonshine model; fall back to Windows System.Speech."""
     if MoonshineVoiceRecognizer.is_available():
         return MoonshineVoiceRecognizer(
-            on_final=on_final, on_interim=on_interim, on_error=on_error
+            on_final=on_final,
+            on_interim=on_interim,
+            on_error=on_error,
+            on_progress=on_progress,
         )
     return WindowsVoiceRecognizer(
         on_final=on_final, on_interim=on_interim, on_error=on_error

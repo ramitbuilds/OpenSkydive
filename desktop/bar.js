@@ -188,8 +188,19 @@ window.openskydive.onEvent((msg) => {
     applyState({ listening: Boolean(msg.listening) });
     if (msg.listening) {
       showResponse("Listening...", false);
-    } else if (msg.status && msg.status.startsWith("Loading")) {
+    } else if (
+      msg.status &&
+      (msg.status.startsWith("Loading") || msg.status.startsWith("Downloading"))
+    ) {
       showResponse(msg.status, false);
+    } else if (
+      !currentState.busy &&
+      !responseRow.hidden &&
+      /^(Loading|Downloading|Listening)/.test(statusText.textContent || "")
+    ) {
+      responseRow.hidden = true;
+      statusText.textContent = "";
+      syncWindowSize();
     }
   } else if (msg.type === "voice.interim") {
     promptInput.value = msg.text || "";
