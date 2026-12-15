@@ -209,7 +209,7 @@ class OpenAICompatibleProvider(ModelProvider):
         model: str,
         base_url: str,
         api_key: str | None,
-        timeout_sec: float = 90.0,
+        timeout_sec: float = 20.0,
     ) -> None:
         self._vendor = vendor
         self._model = model
@@ -298,7 +298,7 @@ class OpenAICompatibleProvider(ModelProvider):
             raise ModelProviderError(f"{self.spec} connection error: {exc}") from exc
         except TimeoutError as exc:
             raise ModelProviderError(
-                f"{self.spec} timed out after {self._timeout_sec}s"
+                f"{self.spec} timed out after {self._timeout_sec:g}s — endpoint did not respond. Try switching models in Settings."
             ) from exc
 
 
@@ -394,7 +394,7 @@ class AnthropicProvider(ModelProvider):
             raise ModelProviderError(f"{self.spec} connection error: {exc}") from exc
         except TimeoutError as exc:
             raise ModelProviderError(
-                f"{self.spec} timed out after {self._timeout_sec}s"
+                f"{self.spec} timed out after {self._timeout_sec:g}s — endpoint did not respond. Try switching models in Settings."
             ) from exc
 
 
@@ -489,7 +489,7 @@ class GeminiProvider(ModelProvider):
             raise ModelProviderError(f"{self.spec} connection error: {exc}") from exc
         except TimeoutError as exc:
             raise ModelProviderError(
-                f"{self.spec} timed out after {self._timeout_sec}s"
+                f"{self.spec} timed out after {self._timeout_sec:g}s — endpoint did not respond. Try switching models in Settings."
             ) from exc
 
 

@@ -3,7 +3,6 @@ const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("openskydive", {
   send: (payload) => ipcRenderer.send("bridge:send", payload),
   resize: (width, height) => ipcRenderer.send("window:resize", { width, height }),
-  setClickThrough: (ignore) => ipcRenderer.send("window:click-through", Boolean(ignore)),
   hide: () => ipcRenderer.send("window:hide"),
   quit: () => ipcRenderer.send("app:quit"),
   onEvent: (handler) => {
