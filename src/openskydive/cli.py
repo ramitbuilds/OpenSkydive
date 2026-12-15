@@ -24,6 +24,7 @@ from openskydive.types import ExecutionMode
 KNOWN_ENV_KEYS: tuple[str, ...] = (
     "OPENAI_API_KEY",
     "OPENROUTER_API_KEY",
+    "NVIDIA_API_KEY",
     "ANTHROPIC_API_KEY",
     "GEMINI_API_KEY",
     "GOOGLE_API_KEY",

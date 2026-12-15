@@ -208,7 +208,7 @@ class OpenAICompatibleProvider(ModelProvider):
         model: str,
         base_url: str,
         api_key: str | None,
-        timeout_sec: float = 45.0,
+        timeout_sec: float = 90.0,
     ) -> None:
         self._vendor = vendor
         self._model = model
@@ -230,9 +230,13 @@ class OpenAICompatibleProvider(ModelProvider):
         ax_summary: str = "",
         recent_steps: tuple[str, ...] = (),
     ) -> Iterator[str]:
-        if self._vendor in ("openai", "openrouter") and not self._api_key:
-            env_name = "OPENROUTER_API_KEY" if self._vendor == "openrouter" else "OPENAI_API_KEY"
-            raise ModelProviderError(f"Missing {env_name} for provider {self.spec}")
+        if self._vendor in ("openai", "openrouter", "nvidia") and not self._api_key:
+            env_map = {
+                "openai": "OPENAI_API_KEY",
+                "openrouter": "OPENROUTER_API_KEY",
+                "nvidia": "NVIDIA_API_KEY",
+            }
+            raise ModelProviderError(f"Missing {env_map[self._vendor]} for provider {self.spec}")
 
         sys_prompt = build_skydive_system_prompt(
             observation,
@@ -244,10 +248,11 @@ class OpenAICompatibleProvider(ModelProvider):
         b64_img = base64.b64encode(observation.image_bytes).decode("ascii")
         data_uri = f"data:{observation.media_type};base64,{b64_img}"
 
-        body = {
+        body: dict[str, Any] = {
             "model": self._model,
             "stream": True,
             "temperature": 0.1,
+            "max_tokens": 1024,
             "messages": [
                 {"role": "system", "content": sys_prompt},
                 {
@@ -259,6 +264,8 @@ class OpenAICompatibleProvider(ModelProvider):
                 },
             ],
         }
+        if self._vendor == "nvidia":
+            body["chat_template_kwargs"] = {"enable_thinking": False}
         headers = {
             "Content-Type": "application/json",
             "Accept": "text/event-stream",
@@ -288,6 +295,10 @@ class OpenAICompatibleProvider(ModelProvider):
             raise ModelProviderError(f"{self.spec} HTTP {exc.code}: {detail}") from exc
         except urllib.error.URLError as exc:
             raise ModelProviderError(f"{self.spec} connection error: {exc}") from exc
+        except TimeoutError as exc:
+            raise ModelProviderError(
+                f"{self.spec} timed out after {self._timeout_sec}s"
+            ) from exc
 
 
 class AnthropicProvider(ModelProvider):
@@ -380,6 +391,10 @@ class AnthropicProvider(ModelProvider):
             raise ModelProviderError(f"{self.spec} HTTP {exc.code}: {detail}") from exc
         except urllib.error.URLError as exc:
             raise ModelProviderError(f"{self.spec} connection error: {exc}") from exc
+        except TimeoutError as exc:
+            raise ModelProviderError(
+                f"{self.spec} timed out after {self._timeout_sec}s"
+            ) from exc
 
 
 class GeminiProvider(ModelProvider):
@@ -471,6 +486,10 @@ class GeminiProvider(ModelProvider):
             raise ModelProviderError(f"{self.spec} HTTP {exc.code}: {detail}") from exc
         except urllib.error.URLError as exc:
             raise ModelProviderError(f"{self.spec} connection error: {exc}") from exc
+        except TimeoutError as exc:
+            raise ModelProviderError(
+                f"{self.spec} timed out after {self._timeout_sec}s"
+            ) from exc
 
 
 def create_provider(spec: str, *, api_key: str | None = None) -> ModelProvider:
@@ -500,6 +519,13 @@ def create_provider(spec: str, *, api_key: str | None = None) -> ModelProvider:
             model=model,
             base_url="https://openrouter.ai/api/v1",
             api_key=api_key or os.environ.get("OPENROUTER_API_KEY"),
+        )
+    if vendor == "nvidia":
+        return OpenAICompatibleProvider(
+            vendor="nvidia",
+            model=model,
+            base_url=os.environ.get("NVIDIA_BASE_URL", "https://integrate.api.nvidia.com/v1"),
+            api_key=api_key or os.environ.get("NVIDIA_API_KEY"),
         )
     if vendor == "ollama":
         return OpenAICompatibleProvider(
